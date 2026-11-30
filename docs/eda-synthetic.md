@@ -8,25 +8,25 @@
 |:------------------|-------:|----------:|
 | customers         |   1200 |         8 |
 | invoices          |  12000 |        10 |
-| collection_events |  21290 |         9 |
-| agreements        |    679 |         7 |
+| collection_events |  21244 |         9 |
+| agreements        |    674 |         7 |
 
 ## Receivable status
 
 | status    |   receivables |
 |:----------|--------------:|
-| paid_late |          5915 |
-| paid      |          4287 |
-| defaulted |          1094 |
-| open      |           704 |
+| paid_late |          5871 |
+| paid      |          4336 |
+| defaulted |          1090 |
+| open      |           703 |
 
 ## Descriptive statistics
 
 |       |    amount |   days_late |
 |:------|----------:|------------:|
 | count |  12000    |    12000    |
-| mean  |   6064.37 |       57.29 |
-| std   |  11413.9  |      147.21 |
+| mean  |   6064.37 |       57.15 |
+| std   |  11413.9  |      147.04 |
 | min   |     45    |        0    |
 | 25%   |   1111.43 |        0    |
 | 50%   |   2345.96 |        9    |
@@ -36,8 +36,8 @@
 ## Target and class imbalance
 
 - Target analysed: `target_payment_propensity`
-- Positive rate: **69.68%**
-- Negative:positive ratio: **0.44:1**
+- Positive rate: **69.72%**
+- Negative:positive ratio: **0.43:1**
 - Eligible observations: **11177**
 
 
@@ -58,7 +58,7 @@
 
 ## Outliers
 
-- Receivables more than 180 days late: 919 (7.66%); capped in the charts and kept for modelling, since they are genuine write-off cases.
+- Receivables more than 180 days late: 915 (7.62%); capped in the charts and kept for modelling, since they are genuine write-off cases.
 - Amounts above the 99th percentile (59841.98): 120 receivables.
 
 
