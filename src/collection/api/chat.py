@@ -72,6 +72,7 @@ from collection.rag.documents import load_customer_facing
 from collection.rag.index import VectorIndex
 from collection.rag.retriever import PgVectorRetriever
 from collection.voice.audio import AudioError
+from collection.voice.transcribe import Transcriber, WhisperTranscriber
 
 WEB_DIR = Path(__file__).resolve().parents[1] / "web"
 
@@ -131,6 +132,25 @@ def default_responder() -> Responder:
     if llm_configured():
         return get_responder("llm")
     return get_responder("template")
+
+
+_transcriber: Transcriber | None = None
+_transcriber_lock = Lock()
+
+
+def default_transcriber() -> Transcriber:
+    """The recogniser for the widget's voice notes: the call server's Whisper, one per process.
+
+    Shared across tenants because the model is the expensive part and holds no tenant
+    state. Built here but loaded on the first voice note, so a server that only ever sees
+    text never pays for it. Without a transcriber the agent escalates every voice note
+    as unintelligible, which is what the widget's mic button did before this existed.
+    """
+    global _transcriber
+    with _transcriber_lock:
+        if _transcriber is None:
+            _transcriber = WhisperTranscriber()
+        return _transcriber
 
 
 def llm_configured() -> bool:
@@ -227,7 +247,9 @@ class ChatService:
             # Customer-facing only, as the pgvector path is: this index has no audience.
             index = VectorIndex()
             index.add_documents(load_customer_facing(settings.dir_knowledge)).build()
-            return ChatChannel(retriever=index, responder=default_responder())
+            return ChatChannel(
+                retriever=index, responder=default_responder(), transcriber=default_transcriber()
+            )
 
         tenant = resolve_tenant(tenant_key.strip())
         scope = TenantScope(session_factory()(), tenant.id)
@@ -235,6 +257,7 @@ class ChatService:
         return ChatChannel(
             retriever=PgVectorRetriever(scope),
             responder=default_responder(),
+            transcriber=default_transcriber(),
             store=store,
             delivery=ConversationDeliveries(DatabaseDeliveryLog(scope), store),
         )
