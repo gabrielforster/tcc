@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Chamada de voz — demonstração</title>
+<title>Chamada de voz · Cobrança assistida</title>
 <!-- The LiveKit browser SDK, pinned to one exact version and checked against its hash, so
      a new release or a tampered CDN file cannot change what this page runs. Only the
      page's code comes from the CDN; the call's audio goes browser -> the self-hosted
@@ -16,25 +16,26 @@
 
 .stage { text-align: center; padding: 26px 20px; }
 .orb {
-  width: 112px;
-  height: 112px;
-  margin: 8px auto 14px;
+  width: 72px;
+  height: 72px;
+  margin: 8px auto 16px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #fff8 0 18%, transparent 19%), var(--rule);
-  box-shadow: 0 0 0 8px color-mix(in srgb, var(--rule) 35%, transparent);
-  transition: transform 0.2s, background 0.2s, box-shadow 0.2s;
+  border: 2px solid var(--rule);
+  background: var(--info-bg);
+  transition: background 0.2s, border-color 0.2s;
 }
-.orb.agent { background: radial-gradient(circle at 35% 30%, #fff8 0 18%, transparent 19%), var(--teal); transform: scale(1.06); box-shadow: 0 0 0 12px color-mix(in srgb, var(--teal) 25%, transparent); }
-.orb.listening { background: radial-gradient(circle at 35% 30%, #fff8 0 18%, transparent 19%), var(--saffron); box-shadow: 0 0 0 12px color-mix(in srgb, var(--saffron) 30%, transparent); }
+.orb.agent { background: var(--teal); border-color: var(--teal); animation: talk 1.2s ease-in-out infinite; }
+.orb.listening { border-color: var(--teal); }
+@keyframes talk { 50% { transform: scale(1.05); } }
 .status { color: var(--ink-soft); min-height: 1.6em; margin: 0 0 14px; }
 .controls { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 .network { margin: 18px 0; }
 .network .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
 .linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--teal); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; min-height: 44px; }
 .log { margin-top: 22px; display: grid; gap: 8px; }
-.turn { max-width: 85%; padding: 10px 14px; border-radius: 14px; }
-.turn.agent { background: var(--info-bg); justify-self: start; border-bottom-left-radius: 4px; }
-.turn.customer { background: var(--ok-bg); justify-self: end; text-align: right; border-bottom-right-radius: 4px; }
+.turn { max-width: 85%; padding: 8px 12px; border-radius: var(--radius); }
+.turn.agent { background: var(--info-bg); justify-self: start; }
+.turn.customer { background: var(--ok-bg); justify-self: end; text-align: right; }
 .timing { font-family: var(--mono); font-size: 0.75rem; color: var(--ink-soft); margin-top: 14px; }
 </style>
 </head>
@@ -43,7 +44,7 @@
 {{banner}}
 {{masthead}}
 <main id="conteudo" class="page narrow">
-  <span class="eyebrow">Demonstração 02 · Chamada de voz</span>
+  <a class="back" href="/">← Demonstrações</a>
   <h1>Ligue para o agente</h1>
   <p class="notice">Esta ligação está sendo transcrita e registrada. O aviso é falado no início da
     chamada e não pode ser pulado. Você pode pedir para falar com uma pessoa a qualquer momento.</p>
@@ -63,7 +64,7 @@
   <div id="log" class="log" aria-live="polite" aria-label="Transcrição da chamada"></div>
 
   <hr class="rule">
-  <p><a href="/">← Voltar às demonstrações</a> · <a href="/app/chat">Chat</a> · <a href="/app/fila">Fila de contato</a></p>
+  <p class="pagenav">Outras demonstrações: <a href="/app/chat">Chat</a> · <a href="/app/fila">Fila de contato</a></p>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
