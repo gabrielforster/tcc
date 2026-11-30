@@ -18,6 +18,11 @@ class EventType(StrEnum):
     ESCALATED_TO_HUMAN = "escalated_to_human"
     OPT_OUT_REQUESTED = "opt_out_requested"
     SUPPRESSED = "suppressed"
+    # Recorded by the responsive agent's tools; the reply that carries them is sent alongside.
+    AGREEMENT_RECORDED = "agreement_recorded"
+    PAYMENT_PROMISED = "payment_promised"
+    PAYMENT_REPORTED = "payment_reported"
+    SECOND_COPY_REQUESTED = "second_copy_requested"
 
 
 class Priority(int, Enum):

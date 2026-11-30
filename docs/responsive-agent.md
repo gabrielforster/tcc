@@ -92,6 +92,37 @@ before retrieving, and inherits the thread's intent when a message like "sim" ca
 none. Both are in [`docs/multi-turn.md`](./multi-turn.md), including why the inheritance
 rule is keyed on vocabulary rather than on classifier confidence.
 
+## Tools: answering from the customer's account
+
+The retrieval-only responders can explain the policy but cannot say what *this* customer
+owes, so "qual o valor atualizado com juros e multas?" used to end in a handover. The web
+chat now runs `ToolResponder` (`get_responder("agent")`), which lets the model call tools
+against the customer's account before it answers:
+
+| Tool | Does |
+|---|---|
+| `consultar_pendencias` | Open invoices: original value, due date, days late, multa, juros, updated value |
+| `simular_pagamento_a_vista` | Cash price with the table's discount |
+| `simular_parcelamento` | One plan, or every possible plan, under the table and the approval limits |
+| `registrar_acordo` | Records an agreement the customer accepted → `agreement_recorded` |
+| `registrar_promessa_de_pagamento` | Records a promised date → `payment_promised` |
+| `informar_pagamento_realizado` | "Já paguei": suspends collection, asks for proof → `payment_reported` |
+| `enviar_segunda_via` | Boleto with the updated value, or the agreement's first payment → `second_copy_requested` |
+| `registrar_opt_out` | Paraphrased opt-out → `opt_out_requested` |
+| `encaminhar_para_humano` | The cases of `limites-de-alcada.md`, or the customer asks for a person |
+
+The figures come from `collection.agents.account`, never from the model: multa of 2% and
+juros of 1% a month pro rata (the FAQ), the discount, down payment and instalment count of
+`tabela-de-parcelamento.csv`, capped at 20% and 12 instalments (`limites-de-alcada.md`),
+and the R$ 50 instalment floor. A plan outside those limits comes back to the model as an
+error it explains to the customer, so it cannot promise what the policy does not allow.
+
+With a tool-using responder the lexical unclear counter and the canned small-talk reply
+are skipped: the model asks what the customer needs instead of handing a vague message to
+a person. Two rules stay deterministic and never reach the model: a lexically detected
+dispute goes to a person, and the `SAIR` keyword opts out. Without a key, or when the
+provider fails, the agent falls back to the template exactly as before.
+
 ## Latency
 
 Measured on every reply and carried in the `reply_sent` event. The lexical path answers in
