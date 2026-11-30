@@ -58,6 +58,12 @@ def create_landing_router(chat_enabled: bool) -> APIRouter:
             return redirect
         return HTMLResponse(pages.render("fila.html"))
 
+    @router.get("/app/modelo", response_class=HTMLResponse)
+    def model_page(request: Request) -> Response:
+        if redirect := pages.gate(request):
+            return redirect
+        return HTMLResponse(pages.render("modelo.html"))
+
     @router.get("/app/call")
     def call_page() -> RedirectResponse:
         # Local only; in production Caddy routes /app/call to the call server.
