@@ -5,20 +5,19 @@
  *
  * Optional `data-token`: an identity token minted by the host's backend.
  */
-(function () {
+(() => {
   "use strict";
 
-  var script = document.currentScript;
-  var config = {
-    api: (script && script.dataset.api) || "",
-    token: (script && script.dataset.token) || null,
-    title: (script && script.dataset.title) || "Atendimento",
-    accent: (script && script.dataset.accent) || "#1f7a5c",
-    open: script && script.dataset.open === "true",
+  const dataset = document.currentScript?.dataset ?? {};
+  const config = {
+    api: (dataset.api || "").replace(/\/+$/, ""),
+    token: dataset.token || null,
+    title: dataset.title || "Atendimento",
+    accent: dataset.accent || "#1f7a5c",
+    open: dataset.open === "true",
   };
-  config.api = config.api.replace(/\/+$/, "");
 
-  var STRINGS = {
+  const STRINGS = {
     placeholder: "Mensagem",
     send: "Enviar",
     opening: "Conectando...",
@@ -48,190 +47,240 @@
     retryThread: "Tentar de novo",
   };
 
-  var TICK_LABEL = {
+  const TICK_LABEL = {
     enviada: "Enviada",
     entregue: "Entregue",
     lida: "Lida",
     respondida: "Respondida",
   };
-  var RANK = { enviada: 0, entregue: 1, lida: 2, respondida: 3 };
+  const RANK = { enviada: 0, entregue: 1, lida: 2, respondida: 3 };
 
   // Mirrors the question in CONFIRM_PREFIX (src/collection/agents/responsive.py); keep in sync.
-  var CONFIRM_MARKER = "Confirma que é isso?";
-  var MAX_RECORD_MS = 110000;
-  var MIN_RECORD_MS = 600;
+  const CONFIRM_MARKER = "Confirma que é isso?";
+  const MAX_RECORD_MS = 110000;
+  const MIN_RECORD_MS = 600;
 
-  var TICK_ONE =
-    '<path d="M1 5.5L3.6 8 8.6 2.2" stroke="currentColor" stroke-width="1.6" ' +
-    'stroke-linecap="round" stroke-linejoin="round"/>';
-  var TICK_TWO =
-    '<path d="M6.4 8l5-5.8" stroke="currentColor" stroke-width="1.6" ' +
-    'stroke-linecap="round" stroke-linejoin="round"/>';
-  var MIC_ICON =
-    '<svg width="16" height="22" viewBox="0 0 16 22" fill="none" aria-hidden="true">' +
-    '<rect x="5" y="1" width="6" height="11" rx="3" fill="#fff"/>' +
-    '<path d="M2 10a6 6 0 0012 0M8 16v5" stroke="#fff" stroke-width="1.8" ' +
-    'stroke-linecap="round"/></svg>';
-  var SEND_ICON =
-    '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">' +
-    '<path d="M2 10l16-7-6 15-2.5-6L2 10z" fill="#fff"/></svg>';
-  var PLAY_ICON = '<svg width="10" height="12" viewBox="0 0 10 12" fill="none" ' +
-    'aria-hidden="true"><path d="M1 1l8 5-8 5V1z" fill="#fff"/></svg>';
-  var PAUSE_ICON = '<svg width="10" height="12" viewBox="0 0 10 12" fill="none" ' +
-    'aria-hidden="true"><path d="M1 1h3v10H1zM6 1h3v10H6z" fill="#fff"/></svg>';
-  var CHAT_ICON =
-    '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" ' +
-    'stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">' +
-    '<path d="M4 5h16v11H9l-5 4z"/></svg>';
-  var WAVE = [7, 14, 20, 11, 17, 22, 9, 15, 19, 12, 7, 16, 21, 10, 14, 8];
+  const STROKE = 'stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"';
+  const TICK_ONE = `<path d="M1 5.5L3.6 8 8.6 2.2" ${STROKE}/>`;
+  const TICK_TWO = `<path d="M6.4 8l5-5.8" ${STROKE}/>`;
 
-  var CSS = [
-    ":host{all:initial}",
-    "*{box-sizing:border-box;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}",
-    ".launcher{position:fixed;right:20px;bottom:20px;width:56px;height:56px;border-radius:50%;",
-    "border:0;cursor:pointer;background:var(--accent);display:flex;align-items:center;",
-    "justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.2);z-index:2147483000}",
-    ".panel{position:fixed;right:20px;bottom:88px;width:390px;max-width:calc(100vw - 32px);",
-    "height:640px;max-height:calc(100vh - 120px);display:none;flex-direction:column;",
-    "background:#efede6;color:#16201c;border-radius:10px;overflow:hidden;z-index:2147483000;",
-    "box-shadow:0 8px 28px rgba(0,0,0,.2)}",
-    ".panel.open{display:flex}",
-    ".head{background:#16423a;color:#fff;padding:12px 16px;display:flex;align-items:center;",
-    "gap:12px;flex:none}",
-    ".avatar{width:40px;height:40px;border-radius:50%;background:#2e8f6e;display:flex;",
-    "align-items:center;justify-content:center;font-size:15px;font-weight:600;",
-    "letter-spacing:.5px;flex:none}",
-    ".who{flex:1;min-width:0}",
-    ".head h2{margin:0;font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;",
-    "text-overflow:ellipsis}",
-    ".head p{margin:2px 0 0;font-size:12px;color:#a9cfc2}",
-    ".log{flex:1;overflow-y:auto;padding:16px 14px;display:flex;flex-direction:column;gap:10px}",
-    ".chip{align-self:center;background:#dcd8cc;color:#4a4f49;font-size:11px;font-weight:600;",
-    "letter-spacing:.5px;padding:5px 12px;border-radius:10px}",
-    ".msg{max-width:84%;padding:10px 12px 7px;font-size:14px;line-height:1.45;",
-    "white-space:pre-wrap;word-wrap:break-word}",
-    ".msg.customer{background:#d4ede0;align-self:flex-end;border-radius:14px 14px 4px 14px}",
-    ".msg.agent{background:#fff;align-self:flex-start;border-radius:14px 14px 14px 4px}",
-    ".msg.system{align-self:center;background:#fdf2c7;border:1px solid #f0d98a;font-size:12px;",
-    "border-radius:10px;padding:7px 12px;text-align:center}",
-    ".msg.system .retry{display:block;margin:6px auto 0;background:#fff;color:#1f5c4b;",
-    "border:1px solid #cbb66a;border-radius:8px;padding:4px 10px;font-size:12px;",
-    "cursor:pointer;font-family:inherit}",
-    ".msg.system .retry[disabled]{opacity:.5;cursor:default}",
-    ".meta{display:flex;align-items:center;justify-content:flex-end;gap:4px;margin-top:4px;",
-    "font-size:11px;color:#5a6b63;white-space:normal}",
-    ".tick{display:inline-flex;color:#7a8f85}",
-    ".tick.entregue{color:#7a8f85}",
-    ".tick.lida,.tick.respondida{color:#2e8f6e}",
-    ".cite{display:block;margin-top:6px;font-size:11px;color:#4f6b5f;",
-    "border-top:1px solid rgba(0,0,0,.08);padding-top:5px}",
-    ".typing{align-self:flex-start;font-size:12px;color:#5a6b63}",
-    ".heard{align-self:flex-end;display:flex;align-items:center;gap:6px;padding-right:4px;",
-    "font-size:11px;color:#5a6b63}",
-    ".confirm{background:#fff8e1;border:2px solid #b7791f;border-radius:10px;padding:10px 12px;",
-    "margin:-2px -2px 8px;white-space:pre-wrap}",
-    ".confirm strong{display:block;font-size:11px;letter-spacing:.6px;text-transform:uppercase;",
-    "color:#7a4b00;margin-bottom:4px}",
-    ".confirm .said{font-size:15px;font-weight:600;color:#16201c}",
-    ".confirm .ask{display:flex;gap:8px;margin-top:10px}",
-    ".confirm button{flex:1;min-height:40px;border-radius:8px;font-size:14px;font-weight:600;",
-    "cursor:pointer;border:2px solid #1f7a5c}",
-    ".confirm button.yes{background:#1f7a5c;color:#fff}",
-    ".confirm button.no{background:#fff;color:#1f7a5c}",
-    ".confirm button:disabled{opacity:.5;cursor:not-allowed}",
-    ".audio{display:flex;align-items:center;gap:10px;min-width:210px}",
-    ".audio button{width:32px;height:32px;min-width:32px;border-radius:50%;border:0;",
-    "background:#1f7a5c;display:flex;align-items:center;justify-content:center;cursor:pointer}",
-    ".wave{display:flex;align-items:center;gap:2px;flex:1;height:24px}",
-    ".wave i{display:block;width:2px;background:#9fb3a9;border-radius:1px}",
-    ".dur{font-size:12px;color:#5a6b63}",
-    ".note{padding:6px 14px;font-size:12px;color:#5a4a1a;background:#fdf2c7;flex:none}",
-    ".note[hidden]{display:none}",
-    "form{display:flex;align-items:center;gap:8px;padding:8px 12px 16px;background:#efede6;",
-    "flex:none}",
-    "input{flex:1;min-width:0;padding:11px 16px;border:0;border-radius:22px;font-size:14px;",
-    "background:#fff;color:#16201c}",
-    "input:focus-visible{outline:2px solid #1f7a5c}",
-    "input::placeholder{color:#5a6b63}",
-    "form button{width:44px;height:44px;min-width:44px;border-radius:50%;border:0;",
-    "background:#1f7a5c;display:flex;align-items:center;justify-content:center;cursor:pointer;",
-    "touch-action:none;user-select:none;-webkit-user-select:none}",
-    "form button:focus-visible,.audio button:focus-visible{outline:2px solid #16423a;",
-    "outline-offset:2px}",
-    "form button[hidden]{display:none}",
-    "form button.recording{background:#c0392b}",
-    "button:disabled,input:disabled{opacity:.55;cursor:not-allowed}",
-    "@media (max-width:420px){.panel{right:8px;left:8px;width:auto;bottom:80px}}",
-  ].join("");
+  const MIC_ICON = `
+    <svg width="16" height="22" viewBox="0 0 16 22" fill="none" aria-hidden="true">
+      <rect x="5" y="1" width="6" height="11" rx="3" fill="#fff"/>
+      <path d="M2 10a6 6 0 0012 0M8 16v5" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>
+    </svg>`;
+  const SEND_ICON = `
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <path d="M2 10l16-7-6 15-2.5-6L2 10z" fill="#fff"/>
+    </svg>`;
+  const PLAY_ICON = `
+    <svg width="10" height="12" viewBox="0 0 10 12" fill="none" aria-hidden="true">
+      <path d="M1 1l8 5-8 5V1z" fill="#fff"/>
+    </svg>`;
+  const PAUSE_ICON = `
+    <svg width="10" height="12" viewBox="0 0 10 12" fill="none" aria-hidden="true">
+      <path d="M1 1h3v10H1zM6 1h3v10H6z" fill="#fff"/>
+    </svg>`;
+  const CHAT_ICON = `
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8"
+      stroke-linejoin="round" aria-hidden="true">
+      <path d="M4 5h16v11H9l-5 4z"/>
+    </svg>`;
 
-  var host = document.createElement("div");
+  const WAVE = [7, 14, 20, 11, 17, 22, 9, 15, 19, 12, 7, 16, 21, 10, 14, 8];
+
+  const CSS = `
+    :host { all: initial }
+    * { box-sizing: border-box; font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif }
+
+    .launcher {
+      position: fixed; right: 20px; bottom: 20px; width: 56px; height: 56px; border-radius: 50%;
+      border: 0; cursor: pointer; background: var(--accent); display: flex; align-items: center;
+      justify-content: center; box-shadow: 0 2px 8px rgba(0,0,0,.2); z-index: 2147483000;
+    }
+
+    .panel {
+      position: fixed; right: 20px; bottom: 88px; width: 390px; max-width: calc(100vw - 32px);
+      height: 640px; max-height: calc(100vh - 120px); display: none; flex-direction: column;
+      background: #efede6; color: #16201c; border-radius: 10px; overflow: hidden; z-index: 2147483000;
+      box-shadow: 0 8px 28px rgba(0,0,0,.2);
+    }
+    .panel.open { display: flex }
+
+    .head { background: #16423a; color: #fff; padding: 12px 16px; display: flex; align-items: center; gap: 12px; flex: none }
+    .avatar {
+      width: 40px; height: 40px; border-radius: 50%; background: #2e8f6e; display: flex;
+      align-items: center; justify-content: center; font-size: 15px; font-weight: 600;
+      letter-spacing: .5px; flex: none;
+    }
+    .who { flex: 1; min-width: 0 }
+    .head h2 { margin: 0; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+    .head p { margin: 2px 0 0; font-size: 12px; color: #a9cfc2 }
+
+    .log { flex: 1; overflow-y: auto; padding: 16px 14px; display: flex; flex-direction: column; gap: 10px }
+    .chip {
+      align-self: center; background: #dcd8cc; color: #4a4f49; font-size: 11px; font-weight: 600;
+      letter-spacing: .5px; padding: 5px 12px; border-radius: 10px;
+    }
+
+    .msg { max-width: 84%; padding: 10px 12px 7px; font-size: 14px; line-height: 1.45; white-space: pre-wrap; word-wrap: break-word }
+    .msg.customer { background: #d4ede0; align-self: flex-end; border-radius: 14px 14px 4px 14px }
+    .msg.agent { background: #fff; align-self: flex-start; border-radius: 14px 14px 14px 4px }
+    .msg.system {
+      align-self: center; background: #fdf2c7; border: 1px solid #f0d98a; font-size: 12px;
+      border-radius: 10px; padding: 7px 12px; text-align: center;
+    }
+    .msg.system .retry {
+      display: block; margin: 6px auto 0; background: #fff; color: #1f5c4b;
+      border: 1px solid #cbb66a; border-radius: 8px; padding: 4px 10px; font-size: 12px;
+      cursor: pointer; font-family: inherit;
+    }
+    .msg.system .retry[disabled] { opacity: .5; cursor: default }
+
+    .meta {
+      display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 4px;
+      font-size: 11px; color: #5a6b63; white-space: normal;
+    }
+    .tick { display: inline-flex; color: #7a8f85 }
+    .tick.entregue { color: #7a8f85 }
+    .tick.lida, .tick.respondida { color: #2e8f6e }
+    .cite {
+      display: block; margin-top: 6px; font-size: 11px; color: #4f6b5f;
+      border-top: 1px solid rgba(0,0,0,.08); padding-top: 5px;
+    }
+    .typing { align-self: flex-start; font-size: 12px; color: #5a6b63 }
+    .heard {
+      align-self: flex-end; display: flex; align-items: center; gap: 6px; padding-right: 4px;
+      font-size: 11px; color: #5a6b63;
+    }
+
+    .confirm {
+      background: #fff8e1; border: 2px solid #b7791f; border-radius: 10px; padding: 10px 12px;
+      margin: -2px -2px 8px; white-space: pre-wrap;
+    }
+    .confirm strong {
+      display: block; font-size: 11px; letter-spacing: .6px; text-transform: uppercase;
+      color: #7a4b00; margin-bottom: 4px;
+    }
+    .confirm .said { font-size: 15px; font-weight: 600; color: #16201c }
+    .confirm .ask { display: flex; gap: 8px; margin-top: 10px }
+    .confirm button {
+      flex: 1; min-height: 40px; border-radius: 8px; font-size: 14px; font-weight: 600;
+      cursor: pointer; border: 2px solid #1f7a5c;
+    }
+    .confirm button.yes { background: #1f7a5c; color: #fff }
+    .confirm button.no { background: #fff; color: #1f7a5c }
+    .confirm button:disabled { opacity: .5; cursor: not-allowed }
+
+    .audio { display: flex; align-items: center; gap: 10px; min-width: 210px }
+    .audio button {
+      width: 32px; height: 32px; min-width: 32px; border-radius: 50%; border: 0;
+      background: #1f7a5c; display: flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+    .wave { display: flex; align-items: center; gap: 2px; flex: 1; height: 24px }
+    .wave i { display: block; width: 2px; background: #9fb3a9; border-radius: 1px }
+    .dur { font-size: 12px; color: #5a6b63 }
+
+    .note { padding: 6px 14px; font-size: 12px; color: #5a4a1a; background: #fdf2c7; flex: none }
+    .note[hidden] { display: none }
+
+    form { display: flex; align-items: center; gap: 8px; padding: 8px 12px 16px; background: #efede6; flex: none }
+    input {
+      flex: 1; min-width: 0; padding: 11px 16px; border: 0; border-radius: 22px; font-size: 14px;
+      background: #fff; color: #16201c;
+    }
+    input:focus-visible { outline: 2px solid #1f7a5c }
+    input::placeholder { color: #5a6b63 }
+    form button {
+      width: 44px; height: 44px; min-width: 44px; border-radius: 50%; border: 0;
+      background: #1f7a5c; display: flex; align-items: center; justify-content: center; cursor: pointer;
+      touch-action: none; user-select: none; -webkit-user-select: none;
+    }
+    form button:focus-visible, .audio button:focus-visible { outline: 2px solid #16423a; outline-offset: 2px }
+    form button[hidden] { display: none }
+    form button.recording { background: #c0392b }
+    button:disabled, input:disabled { opacity: .55; cursor: not-allowed }
+
+    @media (max-width: 420px) {
+      .panel { right: 8px; left: 8px; width: auto; bottom: 80px }
+    }
+  `;
+
+  const host = document.createElement("div");
   host.setAttribute("data-collection-chat", "");
-  var root = host.attachShadow({ mode: "open" });
-  var style = document.createElement("style");
+
+  const root = host.attachShadow({ mode: "open" });
+  const style = document.createElement("style");
   style.textContent = CSS;
   root.appendChild(style);
 
-  var wrap = document.createElement("div");
+  const title = escapeHtml(config.title);
+  const placeholder = escapeHtml(STRINGS.placeholder);
+  const wrap = document.createElement("div");
   wrap.style.setProperty("--accent", config.accent);
-  wrap.innerHTML =
-    '<button class="launcher" type="button" aria-label="Abrir atendimento">' + CHAT_ICON + "</button>" +
-    '<section class="panel" role="dialog" aria-label="' + escapeAttr(config.title) + '">' +
-    '<div class="head"><div class="avatar" aria-hidden="true">' + escapeHtml(initials(config.title)) +
-    '</div><div class="who"><h2>' + escapeHtml(config.title) + "</h2><p>" +
-    STRINGS.automated + '</p></div></div>' +
-    '<div class="log" aria-live="polite"></div>' +
-    '<div class="note" role="status" hidden></div>' +
-    '<form><input type="text" autocomplete="off" placeholder="' +
-    escapeAttr(STRINGS.placeholder) + '" aria-label="' + escapeAttr(STRINGS.placeholder) +
-    '" maxlength="1000" disabled>' +
-    '<button class="mic" type="button" aria-label="' + escapeAttr(STRINGS.record) +
-    '" disabled>' + MIC_ICON + "</button>" +
-    '<button class="send" type="submit" aria-label="' + escapeAttr(STRINGS.send) +
-    '" disabled>' + SEND_ICON + "</button></form></section>";
+  wrap.innerHTML = `
+    <button class="launcher" type="button" aria-label="Abrir atendimento">${CHAT_ICON}</button>
+    <section class="panel" role="dialog" aria-label="${title}">
+      <div class="head">
+        <div class="avatar" aria-hidden="true">${escapeHtml(initials(config.title))}</div>
+        <div class="who">
+          <h2>${title}</h2>
+          <p>${STRINGS.automated}</p>
+        </div>
+      </div>
+      <div class="log" aria-live="polite"></div>
+      <div class="note" role="status" hidden></div>
+      <form>
+        <input type="text" autocomplete="off" placeholder="${placeholder}" aria-label="${placeholder}"
+          maxlength="1000" disabled>
+        <button class="mic" type="button" aria-label="${escapeHtml(STRINGS.record)}" disabled>${MIC_ICON}</button>
+        <button class="send" type="submit" aria-label="${escapeHtml(STRINGS.send)}" disabled>${SEND_ICON}</button>
+      </form>
+    </section>`;
   root.appendChild(wrap);
 
-  var launcher = wrap.querySelector(".launcher");
-  var panel = wrap.querySelector(".panel");
-  var log = wrap.querySelector(".log");
-  var note = wrap.querySelector(".note");
-  var form = wrap.querySelector("form");
-  var input = wrap.querySelector("input");
-  var sendButton = wrap.querySelector("button.send");
-  var micButton = wrap.querySelector("button.mic");
+  const launcher = wrap.querySelector(".launcher");
+  const panel = wrap.querySelector(".panel");
+  const log = wrap.querySelector(".log");
+  const note = wrap.querySelector(".note");
+  const form = wrap.querySelector("form");
+  const input = wrap.querySelector("input");
+  const sendButton = wrap.querySelector("button.send");
+  const micButton = wrap.querySelector("button.mic");
 
-  var sessionId = null;
-  var opening = false;
-  var closed = false;
-  var busy = false;
-  var micAvailable = true;
-  var dateChipShown = false;
+  let sessionId = null;
+  let opening = false;
+  let closed = false;
+  let busy = false;
+  let micAvailable = true;
+  let dateChipShown = false;
 
   function escapeHtml(value) {
-    return String(value).replace(/[&<>"']/g, function (c) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
-    });
+    const entities = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+    return String(value).replace(/[&<>"']/g, (c) => entities[c]);
   }
-  function escapeAttr(value) {
-    return escapeHtml(value);
+
+  function initials(name) {
+    const words = String(name).split(/\s+/).filter(Boolean);
+    const first = (words[0] || "A").charAt(0);
+    const second = words.length > 1 ? words[1].charAt(0) : "";
+    return (first + second).toUpperCase();
   }
-  function initials(title) {
-    var words = String(title).split(/\s+/).filter(Boolean);
-    var letters = (words[0] || "A").charAt(0) + (words.length > 1 ? words[1].charAt(0) : "");
-    return letters.toUpperCase();
-  }
-  function pad(n) {
-    return n < 10 ? "0" + n : String(n);
-  }
+
+  const pad = (n) => String(n).padStart(2, "0");
+
   function clock() {
-    var now = new Date();
-    return pad(now.getHours()) + ":" + pad(now.getMinutes());
+    const now = new Date();
+    return `${pad(now.getHours())}:${pad(now.getMinutes())}`;
   }
+
   function mmss(seconds) {
-    var whole = Math.max(0, Math.round(seconds));
-    return Math.floor(whole / 60) + ":" + pad(whole % 60);
+    const whole = Math.max(0, Math.round(seconds));
+    return `${Math.floor(whole / 60)}:${pad(whole % 60)}`;
   }
+
   function el(tag, className, text) {
-    var node = document.createElement(tag);
+    const node = document.createElement(tag);
     if (className) node.className = className;
     if (text !== undefined) node.appendChild(document.createTextNode(text));
     return node;
@@ -241,76 +290,77 @@
     note.textContent = text;
     note.hidden = false;
   }
+
   function clearNote() {
     note.hidden = true;
     note.textContent = "";
   }
 
-  var inView = [];
-  var observer = null;
+  const inView = [];
+  let observer = null;
+
   if (typeof IntersectionObserver === "function") {
-    observer = new IntersectionObserver(
-      function (entries) {
-        entries.forEach(function (entry) {
-          var item = entry.target.__delivery;
-          if (!item) return;
-          var at = inView.indexOf(item);
-          if (entry.isIntersecting && at < 0) inView.push(item);
-          if (!entry.isIntersecting && at >= 0) inView.splice(at, 1);
-        });
-        reportRead();
-      },
-      { root: log, threshold: 0.6 }
-    );
+    const onIntersect = (entries) => {
+      for (const entry of entries) {
+        const item = entry.target.__delivery;
+        if (!item) continue;
+
+        const at = inView.indexOf(item);
+        if (entry.isIntersecting && at < 0) inView.push(item);
+        if (!entry.isIntersecting && at >= 0) inView.splice(at, 1);
+      }
+
+      reportRead();
+    };
+    observer = new IntersectionObserver(onIntersect, { root: log, threshold: 0.6 });
   }
 
   function drawTick(item) {
-    var status = item.status;
-    item.tick.className = "tick " + status;
-    item.tick.setAttribute("role", "img");
-    item.tick.setAttribute("aria-label", TICK_LABEL[status]);
-    item.tick.setAttribute("title", TICK_LABEL[status]);
-    item.tick.innerHTML =
-      '<svg width="15" height="10" viewBox="0 0 15 10" fill="none" aria-hidden="true">' +
-      TICK_ONE + (status === "enviada" ? "" : TICK_TWO) + "</svg>";
+    const { status, tick } = item;
+    tick.className = `tick ${status}`;
+    tick.setAttribute("role", "img");
+    tick.setAttribute("aria-label", TICK_LABEL[status]);
+    tick.setAttribute("title", TICK_LABEL[status]);
+
+    const second = status === "enviada" ? "" : TICK_TWO;
+    tick.innerHTML = `
+      <svg width="15" height="10" viewBox="0 0 15 10" fill="none" aria-hidden="true">
+        ${TICK_ONE}${second}
+      </svg>`;
   }
 
   function report(item, status) {
     if (RANK[status] <= RANK[item.status] || !sessionId) return item.chain;
+
     // Serialised so `lida` cannot overtake `entregue`.
-    item.chain = item.chain.then(function () {
-      if (RANK[status] <= RANK[item.status]) return null;
-      return request(
-        "/chat/sessions/" + encodeURIComponent(sessionId) + "/deliveries/" +
-          encodeURIComponent(item.id),
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ status: status }),
-        }
-      ).then(
-        function (body) {
-          if (body && RANK[body.status] > RANK[item.status]) {
-            item.status = body.status;
-            drawTick(item);
-          }
-        },
-        function () {}
-      );
+    item.chain = item.chain.then(async () => {
+      if (RANK[status] <= RANK[item.status]) return;
+
+      const path = `/chat/sessions/${encodeURIComponent(sessionId)}/deliveries/${encodeURIComponent(item.id)}`;
+      let body;
+      try {
+        body = await postJson(path, { status });
+      } catch {
+        return;
+      }
+
+      if (body && RANK[body.status] > RANK[item.status]) {
+        item.status = body.status;
+        drawTick(item);
+      }
     });
+
     return item.chain;
   }
 
   function reportRead() {
     if (document.visibilityState === "hidden") return;
-    inView.slice().forEach(function (item) {
-      report(item, "lida");
-    });
+    for (const item of inView.slice()) report(item, "lida");
   }
   document.addEventListener("visibilitychange", reportRead);
 
   function track(bubble, deliveryId, metaRow) {
-    var item = {
+    const item = {
       id: deliveryId,
       status: "enviada",
       tick: el("span"),
@@ -318,37 +368,50 @@
     };
     metaRow.appendChild(item.tick);
     drawTick(item);
+
     bubble.__delivery = item;
     report(item, "entregue");
     if (observer) observer.observe(bubble);
   }
 
+  function showDateChip() {
+    if (dateChipShown) return;
+    dateChipShown = true;
+    log.appendChild(el("div", "chip", STRINGS.today));
+  }
+
+  function appendMeta(bubble) {
+    const meta = el("div", "meta");
+    meta.appendChild(el("span", "", clock()));
+    bubble.appendChild(meta);
+    bubble.__meta = meta;
+    return meta;
+  }
+
   // Text nodes only: replies are generated and must never be parsed as HTML.
   function append(role, text, citations, deliveryId) {
-    var bubble = el("div", "msg " + role);
+    const bubble = el("div", `msg ${role}`);
+
     if (role === "system") {
       bubble.appendChild(document.createTextNode(text));
       push(bubble);
       return bubble;
     }
-    if (!dateChipShown) {
-      dateChipShown = true;
-      log.appendChild(el("div", "chip", STRINGS.today));
-    }
-    var body = el("div");
-    bubble.appendChild(body);
+
+    showDateChip();
+
+    const hasCitations = Boolean(citations && citations.length);
     // Sources also arrive as `citations`; drop the copy embedded in the text.
-    if (citations && citations.length) text = text.replace(/\s*\n\s*Fonte:[^\n]*$/, "");
-    body.appendChild(document.createTextNode(text));
-    if (citations && citations.length) {
-      bubble.appendChild(el("span", "cite", "Fonte: " + citations.join(", ")));
-    }
-    var meta = el("div", "meta");
-    meta.appendChild(el("span", "", clock()));
-    bubble.appendChild(meta);
+    if (hasCitations) text = text.replace(/\s*\n\s*Fonte:[^\n]*$/, "");
+
+    const body = el("div", "", text);
+    bubble.appendChild(body);
     bubble.__body = body;
-    bubble.__meta = meta;
+    if (hasCitations) bubble.appendChild(el("span", "cite", `Fonte: ${citations.join(", ")}`));
+
+    const meta = appendMeta(bubble);
     push(bubble);
+
     if (role === "agent" && deliveryId) track(bubble, deliveryId, meta);
     return bubble;
   }
@@ -359,100 +422,107 @@
   }
 
   function appendConfirmation(text, citations, deliveryId) {
-    var cut = text.indexOf(CONFIRM_MARKER);
-    var readBack = cut < 0 ? text : text.slice(0, cut + CONFIRM_MARKER.length);
-    var rest = cut < 0 ? "" : text.slice(cut + CONFIRM_MARKER.length).replace(/^\s+/, "");
-    var bubble = append("agent", rest, citations, deliveryId);
-    if (!rest) bubble.__body.parentNode.removeChild(bubble.__body);
+    const cut = text.indexOf(CONFIRM_MARKER);
+    const end = cut + CONFIRM_MARKER.length;
+    const readBack = cut < 0 ? text : text.slice(0, end);
+    const rest = cut < 0 ? "" : text.slice(end).trimStart();
 
-    var card = el("div", "confirm");
+    const bubble = append("agent", rest, citations, deliveryId);
+    if (!rest) bubble.__body.remove();
+
+    const card = el("div", "confirm");
     card.setAttribute("role", "group");
     card.setAttribute("aria-label", STRINGS.confirmTitle);
     card.appendChild(el("strong", "", STRINGS.confirmTitle));
     card.appendChild(el("div", "said", readBack));
-    var ask = el("div", "ask");
-    var yes = el("button", "yes", STRINGS.confirmYes);
-    var no = el("button", "no", STRINGS.confirmNo);
+
+    const yes = el("button", "yes", STRINGS.confirmYes);
+    const no = el("button", "no", STRINGS.confirmNo);
     yes.type = "button";
     no.type = "button";
-    function answer(text) {
+
+    const answer = (reply) => {
       yes.disabled = true;
       no.disabled = true;
-      if (!busy && !closed) send(text);
-    }
-    yes.addEventListener("click", function () { answer("Sim, é isso."); });
-    no.addEventListener("click", function () { answer("Não, não é isso."); });
-    ask.appendChild(yes);
-    ask.appendChild(no);
+      if (!busy && !closed) send(reply);
+    };
+    yes.addEventListener("click", () => answer("Sim, é isso."));
+    no.addEventListener("click", () => answer("Não, não é isso."));
+
+    const ask = el("div", "ask");
+    ask.append(yes, no);
     card.appendChild(ask);
-    bubble.insertBefore(card, bubble.firstChild);
+
+    bubble.prepend(card);
     log.scrollTop = log.scrollHeight;
     return bubble;
   }
 
   function appendAudio(blobUrl, seconds) {
-    var bubble = el("div", "msg customer");
-    if (!dateChipShown) {
-      dateChipShown = true;
-      log.appendChild(el("div", "chip", STRINGS.today));
-    }
-    var row = el("div", "audio");
-    var play = el("button");
-    play.type = "button";
-    play.setAttribute("aria-label", STRINGS.play);
-    play.innerHTML = PLAY_ICON;
-    var wave = el("div", "wave");
-    wave.setAttribute("aria-hidden", "true");
-    WAVE.forEach(function (h) {
-      var bar = el("i");
-      bar.style.height = h + "px";
-      wave.appendChild(bar);
-    });
-    row.appendChild(play);
-    row.appendChild(wave);
-    row.appendChild(el("span", "dur", mmss(seconds)));
-    bubble.appendChild(row);
-    var meta = el("div", "meta");
-    meta.appendChild(el("span", "", clock()));
-    bubble.appendChild(meta);
+    showDateChip();
 
-    var player = null;
-    play.addEventListener("click", function () {
+    const play = el("button");
+    play.type = "button";
+
+    const showPlay = () => {
+      play.innerHTML = PLAY_ICON;
+      play.setAttribute("aria-label", STRINGS.play);
+    };
+    const showPause = () => {
+      play.innerHTML = PAUSE_ICON;
+      play.setAttribute("aria-label", STRINGS.pause);
+    };
+    showPlay();
+
+    const wave = el("div", "wave");
+    wave.setAttribute("aria-hidden", "true");
+    for (const height of WAVE) {
+      const bar = el("i");
+      bar.style.height = `${height}px`;
+      wave.appendChild(bar);
+    }
+
+    const row = el("div", "audio");
+    row.append(play, wave, el("span", "dur", mmss(seconds)));
+
+    const bubble = el("div", "msg customer");
+    bubble.appendChild(row);
+    appendMeta(bubble);
+
+    let player = null;
+    play.addEventListener("click", () => {
       if (!player) {
         player = new Audio(blobUrl);
-        player.addEventListener("ended", function () {
-          play.innerHTML = PLAY_ICON;
-          play.setAttribute("aria-label", STRINGS.play);
-        });
+        player.addEventListener("ended", showPlay);
       }
+
       if (player.paused) {
         player.play();
-        play.innerHTML = PAUSE_ICON;
-        play.setAttribute("aria-label", STRINGS.pause);
+        showPause();
       } else {
         player.pause();
-        play.innerHTML = PLAY_ICON;
-        play.setAttribute("aria-label", STRINGS.play);
+        showPlay();
       }
     });
-    bubble.__meta = meta;
+
     push(bubble);
     return bubble;
   }
 
   function appendHeard(body) {
-    var parts = [STRINGS.heard];
+    const parts = [STRINGS.heard];
     if (typeof body.transcription_confidence === "number" && body.transcript) {
-      parts.push(STRINGS.confidence + " " + body.transcription_confidence.toFixed(2));
+      parts.push(`${STRINGS.confidence} ${body.transcription_confidence.toFixed(2)}`);
     }
     if (body.needs_confirmation) parts.push(STRINGS.readBackRequired);
-    var line = el("div", "heard", parts.join(" · "));
+
+    const line = el("div", "heard", parts.join(" · "));
     if (body.transcript) line.title = body.transcript;
     push(line);
   }
 
   function syncActions() {
-    var typed = input.value.trim().length > 0;
+    const typed = input.value.trim().length > 0;
     sendButton.hidden = micAvailable && !typed;
     micButton.hidden = !micAvailable || typed;
   }
@@ -471,89 +541,93 @@
     if (message) append("system", message);
   }
 
-  function request(path, options) {
-    return fetch(config.api + path, options).then(function (response) {
-      if (response.status === 204) return null;
-      return response.json().then(
-        function (body) {
-          if (!response.ok) {
-            var error = new Error((body && body.detail) || response.statusText);
-            error.status = response.status;
-            throw error;
-          }
-          return body;
-        },
-        function () {
-          var error = new Error(response.statusText);
-          error.status = response.status;
-          throw error;
-        }
-      );
+  function httpError(message, status) {
+    const error = new Error(message);
+    error.status = status;
+    return error;
+  }
+
+  async function request(path, options) {
+    const response = await fetch(config.api + path, options);
+    if (response.status === 204) return null;
+
+    let body;
+    try {
+      body = await response.json();
+    } catch {
+      throw httpError(response.statusText, response.status);
+    }
+
+    if (!response.ok) throw httpError(body?.detail || response.statusText, response.status);
+    return body;
+  }
+
+  function postJson(path, payload) {
+    return request(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
     });
   }
 
-  function openSession() {
-    if (sessionId || opening) return Promise.resolve();
+  const sessionPath = (suffix = "") => `/chat/sessions/${encodeURIComponent(sessionId)}${suffix}`;
+
+  async function openSession() {
+    if (sessionId || opening) return;
+
     opening = true;
     append("system", STRINGS.opening);
-    return request("/chat/sessions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token: config.token }),
-    })
-      .then(function (body) {
-        sessionId = body.session_id;
-        return loadThread(body);
-      })
-      .then(function () {
-        setEnabled(true);
-        input.focus();
-      })
-      .catch(function () {
-        log.innerHTML = "";
-        append("system", STRINGS.offline);
-      })
-      .then(function () {
-        opening = false;
-      });
+
+    try {
+      const body = await postJson("/chat/sessions", { token: config.token });
+      sessionId = body.session_id;
+      await loadThread(body);
+      setEnabled(true);
+      input.focus();
+    } catch {
+      log.innerHTML = "";
+      append("system", STRINGS.offline);
+    }
+
+    opening = false;
   }
 
   // open() already drained the mailbox, so a failed fetch must be visible and retryable.
-  function loadThread(opened) {
-    return request("/chat/sessions/" + encodeURIComponent(sessionId), {
-      method: "GET",
-    }).then(
-      function (thread) {
-        render(thread && thread.turns ? thread.turns : []);
-      },
-      function () {
-        render([{ role: "agent", text: opened.greeting, delivery_id: opened.delivery_id }]);
-        var notice = append("system", STRINGS.partialThread);
-        var retry = el("button", "retry", STRINGS.retryThread);
-        retry.type = "button";
-        retry.addEventListener("click", function () {
-          retry.disabled = true;
-          loadThread(opened).then(function () {
-            input.focus();
-          });
-        });
-        notice.appendChild(retry);
-      }
-    );
+  async function loadThread(opened) {
+    let thread;
+    try {
+      thread = await request(sessionPath(), { method: "GET" });
+    } catch {
+      render([{ role: "agent", text: opened.greeting, delivery_id: opened.delivery_id }]);
+
+      const notice = append("system", STRINGS.partialThread);
+      const retry = el("button", "retry", STRINGS.retryThread);
+      retry.type = "button";
+      retry.addEventListener("click", async () => {
+        retry.disabled = true;
+        await loadThread(opened);
+        input.focus();
+      });
+      notice.appendChild(retry);
+      return;
+    }
+
+    render(thread?.turns ?? []);
   }
 
   function render(turns) {
     log.innerHTML = "";
     dateChipShown = false;
     inView.length = 0;
-    turns.forEach(function (turn) {
-      if (turn.role !== "agent" && turn.role !== "customer") return;
+
+    for (const turn of turns) {
+      if (turn.role !== "agent" && turn.role !== "customer") continue;
       append(turn.role, turn.text, null, turn.delivery_id);
-    });
+    }
   }
 
   function showTyping() {
-    var typing = el("div", "typing", "...");
+    const typing = el("div", "typing", "...");
     push(typing);
     return typing;
   }
@@ -564,70 +638,67 @@
     } else {
       append("agent", body.text, body.citations, body.delivery_id);
     }
+
     if (body.escalated) finish(STRINGS.handedOver);
     else if (body.opted_out) finish(null);
     else setEnabled(true);
+
     input.focus();
   }
 
   function showFailure(error, refused) {
-    if (error.status === 429) {
-      append("system", STRINGS.rateLimited);
-      setEnabled(true);
-    } else if (error.status === 409) {
-      finish(STRINGS.handedOver);
-    } else if (error.status === 404) {
-      finish(STRINGS.expired);
-    } else if (error.status === 422 && refused) {
-      append("system", refused);
-      setEnabled(true);
-    } else {
-      append("system", STRINGS.offline);
-      setEnabled(true);
+    switch (error.status) {
+      case 409:
+        finish(STRINGS.handedOver);
+        return;
+      case 404:
+        finish(STRINGS.expired);
+        return;
+      case 429:
+        append("system", STRINGS.rateLimited);
+        break;
+      case 422:
+        append("system", refused || STRINGS.offline);
+        break;
+      default:
+        append("system", STRINGS.offline);
+    }
+
+    setEnabled(true);
+  }
+
+  async function send(text) {
+    append("customer", text);
+    setEnabled(false);
+    const typing = showTyping();
+
+    try {
+      const body = await postJson(sessionPath("/messages"), { text });
+      typing.remove();
+      showReply(body);
+    } catch (error) {
+      typing.remove();
+      showFailure(error);
     }
   }
 
-  function send(text) {
-    append("customer", text);
+  async function sendAudio(blob, seconds, extension) {
+    appendAudio(URL.createObjectURL(blob), seconds);
     setEnabled(false);
-    var typing = showTyping();
+    const typing = showTyping();
 
-    request("/chat/sessions/" + encodeURIComponent(sessionId) + "/messages", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: text }),
-    })
-      .then(function (body) {
-        typing.remove();
-        showReply(body);
-      })
-      .catch(function (error) {
-        typing.remove();
-        showFailure(error);
-      });
-  }
+    const data = new FormData();
+    data.append("file", blob, `voz.${extension}`);
 
-  function sendAudio(blob, seconds, extension) {
-    var bubble = appendAudio(URL.createObjectURL(blob), seconds);
-    setEnabled(false);
-    var typing = showTyping();
-    var data = new FormData();
-    data.append("file", blob, "voz." + extension);
-
-    request("/chat/sessions/" + encodeURIComponent(sessionId) + "/audio", {
-      method: "POST",
-      body: data,
-    })
-      .then(function (body) {
-        typing.remove();
-        appendHeard(body);
-        showReply(body);
-      })
-      .catch(function (error) {
-        typing.remove();
-        showFailure(error, STRINGS.audioRefused);
-      });
-    return bubble;
+    try {
+      const body = await request(sessionPath("/audio"), { method: "POST", body: data });
+      typing.remove();
+      appendHeard(body);
+      showReply(body);
+    } catch (error) {
+      typing.remove();
+      showFailure(error, STRINGS.audioRefused);
+    }
   }
 
   function disableMic(reason) {
@@ -637,150 +708,160 @@
   }
 
   function pickMime() {
-    var candidates = [
+    const candidates = [
       ["audio/ogg;codecs=opus", "ogg"],
       ["audio/webm;codecs=opus", "webm"],
       ["audio/webm", "webm"],
       ["audio/mp4", "m4a"],
     ];
+
     if (typeof MediaRecorder.isTypeSupported === "function") {
-      for (var i = 0; i < candidates.length; i++) {
-        if (MediaRecorder.isTypeSupported(candidates[i][0])) return candidates[i];
-      }
+      const supported = candidates.find(([mime]) => MediaRecorder.isTypeSupported(mime));
+      if (supported) return supported;
     }
+
     return ["", "webm"];
   }
 
-  var recording = null; // { stream, recorder, chunks, startedAt, timer, cancelled }
-  var starting = false;
-  var releasedEarly = false;
+  let recording = null;
+  let starting = false;
+  let releasedEarly = false;
 
   function stopTracks(stream) {
-    stream.getTracks().forEach(function (track) {
-      track.stop();
-    });
+    for (const track of stream.getTracks()) track.stop();
   }
 
-  function startRecording() {
+  function micErrorMessage(error) {
+    const name = error?.name || "";
+    if (name === "NotAllowedError" || name === "SecurityError") return STRINGS.micDenied;
+    if (name === "NotFoundError" || name === "OverconstrainedError") return STRINGS.noMic;
+    return STRINGS.micFailed;
+  }
+
+  async function startRecording() {
     if (!micAvailable || busy || closed || recording || starting || !sessionId) return;
+
     starting = true;
     releasedEarly = false;
     clearNote();
-    navigator.mediaDevices
-      .getUserMedia({ audio: true })
-      .then(function (stream) {
-        starting = false;
-        if (releasedEarly) {
-          stopTracks(stream);
-          return;
-        }
-        var choice = pickMime();
-        var recorder;
-        try {
-          recorder = choice[0] ? new MediaRecorder(stream, { mimeType: choice[0] }) : new MediaRecorder(stream);
-        } catch (e) {
-          stopTracks(stream);
-          disableMic(STRINGS.micFailed);
-          return;
-        }
-        var state = {
-          stream: stream,
-          recorder: recorder,
-          chunks: [],
-          startedAt: Date.now(),
-          extension: choice[1],
-          timer: null,
-        };
-        recording = state;
-        recorder.addEventListener("dataavailable", function (event) {
-          if (event.data && event.data.size) state.chunks.push(event.data);
-        });
-        recorder.addEventListener("stop", function () {
-          stopTracks(stream);
-          var elapsed = Date.now() - state.startedAt;
-          if (state.cancelled) return;
-          if (elapsed < MIN_RECORD_MS || !state.chunks.length) {
-            showNote(STRINGS.holdToRecord);
-            return;
-          }
-          var type = recorder.mimeType || choice[0] || "audio/webm";
-          sendAudio(new Blob(state.chunks, { type: type }), elapsed / 1000, state.extension);
-        });
-        recorder.start();
-        state.timer = setTimeout(stopRecording, MAX_RECORD_MS);
-        micButton.classList.add("recording");
-        input.placeholder = STRINGS.recording;
-        input.disabled = true;
-      })
-      .catch(function (error) {
-        starting = false;
-        var name = (error && error.name) || "";
-        if (name === "NotAllowedError" || name === "SecurityError") {
-          disableMic(STRINGS.micDenied);
-        } else if (name === "NotFoundError" || name === "OverconstrainedError") {
-          disableMic(STRINGS.noMic);
-        } else {
-          disableMic(STRINGS.micFailed);
-        }
-      });
+
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (error) {
+      starting = false;
+      disableMic(micErrorMessage(error));
+      return;
+    }
+
+    starting = false;
+    if (releasedEarly) {
+      stopTracks(stream);
+      return;
+    }
+
+    const [mimeType, extension] = pickMime();
+    let recorder;
+    try {
+      recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+    } catch {
+      stopTracks(stream);
+      disableMic(STRINGS.micFailed);
+      return;
+    }
+
+    const state = { recorder, chunks: [], startedAt: Date.now(), timer: null };
+    recording = state;
+
+    recorder.addEventListener("dataavailable", (event) => {
+      if (event.data && event.data.size) state.chunks.push(event.data);
+    });
+
+    recorder.addEventListener("stop", () => {
+      stopTracks(stream);
+
+      const elapsed = Date.now() - state.startedAt;
+      if (elapsed < MIN_RECORD_MS || !state.chunks.length) {
+        showNote(STRINGS.holdToRecord);
+        return;
+      }
+
+      const type = recorder.mimeType || mimeType || "audio/webm";
+      sendAudio(new Blob(state.chunks, { type }), elapsed / 1000, extension);
+    });
+
+    recorder.start();
+    state.timer = setTimeout(stopRecording, MAX_RECORD_MS);
+
+    micButton.classList.add("recording");
+    input.placeholder = STRINGS.recording;
+    input.disabled = true;
   }
 
   function stopRecording() {
     releasedEarly = true;
-    var state = recording;
+    const state = recording;
     if (!state) return;
+
     recording = null;
     clearTimeout(state.timer);
+
     micButton.classList.remove("recording");
     input.placeholder = STRINGS.placeholder;
     if (!busy) input.disabled = false;
+
     if (state.recorder.state !== "inactive") state.recorder.stop();
   }
 
+  const isHoldKey = (event) => event.key === " " || event.key === "Enter";
+
   function setupMic() {
-    var supported =
+    const supported =
       typeof window.MediaRecorder === "function" &&
-      navigator.mediaDevices &&
-      typeof navigator.mediaDevices.getUserMedia === "function";
+      typeof navigator.mediaDevices?.getUserMedia === "function";
     if (!supported) {
       disableMic(STRINGS.noRecorder);
       return;
     }
-    micButton.addEventListener("pointerdown", function (event) {
+
+    micButton.addEventListener("pointerdown", (event) => {
       event.preventDefault();
-      if (micButton.setPointerCapture) {
-        try { micButton.setPointerCapture(event.pointerId); } catch (e) { /* not capturable */ }
+      try {
+        micButton.setPointerCapture?.(event.pointerId);
+      } catch {
+        // Some pointers cannot be captured; recording still works without it.
       }
       startRecording();
     });
     micButton.addEventListener("pointerup", stopRecording);
     micButton.addEventListener("pointercancel", stopRecording);
-    micButton.addEventListener("contextmenu", function (event) {
+    micButton.addEventListener("contextmenu", (event) => event.preventDefault());
+
+    micButton.addEventListener("keydown", (event) => {
+      if (!isHoldKey(event) || event.repeat) return;
       event.preventDefault();
+      startRecording();
     });
-    micButton.addEventListener("keydown", function (event) {
-      if ((event.key === " " || event.key === "Enter") && !event.repeat) {
-        event.preventDefault();
-        startRecording();
-      }
-    });
-    micButton.addEventListener("keyup", function (event) {
-      if (event.key === " " || event.key === "Enter") stopRecording();
+    micButton.addEventListener("keyup", (event) => {
+      if (isHoldKey(event)) stopRecording();
     });
     micButton.addEventListener("blur", stopRecording);
   }
+
   setupMic();
   syncActions();
 
-  launcher.addEventListener("click", function () {
-    var isOpen = panel.classList.toggle("open");
+  launcher.addEventListener("click", () => {
+    const isOpen = panel.classList.toggle("open");
     if (isOpen && !closed) openSession();
   });
 
-  form.addEventListener("submit", function (event) {
+  form.addEventListener("submit", (event) => {
     event.preventDefault();
-    var text = input.value.trim();
+
+    const text = input.value.trim();
     if (!text || !sessionId || closed) return;
+
     input.value = "";
     syncActions();
     send(text);
@@ -801,11 +882,11 @@
   }
 
   window.collectionChat = {
-    open: function () {
+    open() {
       panel.classList.add("open");
       if (!closed) openSession();
     },
-    close: function () {
+    close() {
       panel.classList.remove("open");
     },
   };
