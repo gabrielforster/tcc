@@ -136,6 +136,7 @@ def create_call_app(
     @app.get("/", include_in_schema=False)
     @app.get("/app/chat", include_in_schema=False)
     @app.get("/app/fila", include_in_schema=False)
+    @app.get("/app/modelo", include_in_schema=False)
     def elsewhere(request: Request) -> RedirectResponse:
         query = f"?{request.url.query}" if request.url.query else ""
         return RedirectResponse(

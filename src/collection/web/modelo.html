@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Como o modelo decide · Cobrança assistida</title>
+<style>
+{{site_css}}
+
+.page.wide, .masthead { max-width: 1180px; }
+
+/* The pipeline strip: one box per stage the receivable goes through. */
+.flow { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; margin: 28px 0 8px; padding: 0; list-style: none; counter-reset: stage; }
+.flow li { position: relative; padding: 0 14px 0 0; }
+.flow li:not(:last-child)::after { content: ""; position: absolute; right: 2px; top: 26px; width: 10px; height: 10px; border-top: 1.5px solid var(--ink-soft); border-right: 1.5px solid var(--ink-soft); transform: rotate(45deg); }
+.flow a { display: block; height: 100%; padding: 10px 12px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--paper-raised); color: var(--ink); text-decoration: none; }
+.flow a:hover { border-color: var(--ink-soft); }
+.flow .n { counter-increment: stage; font-size: 0.78rem; color: var(--ink-soft); }
+.flow .n::before { content: counter(stage) " · "; }
+.flow .v { display: block; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.flow .s { display: block; font-size: 0.82rem; color: var(--ink-soft); line-height: 1.35; }
+.flow-note { font-size: 0.85rem; color: var(--ink-soft); margin: 0 0 24px; }
+
+.layout { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 32px; align-items: start; }
+.form { position: sticky; top: 52px; max-height: calc(100vh - 68px); overflow-y: auto; }
+fieldset { border: 0; margin: 0 0 18px; padding: 0; }
+legend { font-weight: 600; margin-bottom: 8px; padding: 0; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px 12px; }
+.layout > * { min-width: 0; }
+label { display: flex; flex-direction: column; gap: 3px; font-size: 0.88rem; color: var(--ink-soft); }
+label.check { flex-direction: row; align-items: center; gap: 8px; color: var(--ink); }
+input, select { font: inherit; font-size: 0.95rem; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: var(--radius); padding: 7px 9px; min-height: 38px; width: 100%; min-width: 0; }
+input[type="checkbox"] { width: 18px; height: 18px; min-height: 0; }
+.presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.presets .button { min-height: 34px; padding: 5px 12px; font-size: 0.88rem; }
+.past { width: 100%; border-collapse: collapse; font-size: 0.9rem; margin-bottom: 8px; }
+.past th { text-align: left; font-weight: 500; color: var(--ink-soft); font-size: 0.82rem; padding: 0 4px 4px; }
+.past td { padding: 3px 4px; }
+.past td:first-child { color: var(--ink-soft); width: 1.5em; }
+.past input[type="number"] { min-height: 32px; padding: 4px 6px; }
+.icon { border: 0; background: none; color: var(--ink-soft); cursor: pointer; font-size: 1.1rem; padding: 2px 6px; }
+.icon:hover { color: var(--danger); }
+.hint { font-size: 0.82rem; color: var(--ink-soft); margin: 4px 0 0; }
+
+section.stage { margin: 0 0 36px; scroll-margin-top: 60px; }
+section.stage > h2 { margin-top: 0; display: flex; align-items: baseline; gap: 10px; }
+section.stage > h2 .tag-n { font-size: 0.8rem; font-weight: 500; color: var(--ink-soft); }
+.explain { color: var(--ink-soft); font-size: 0.95rem; max-width: 46em; margin-top: -4px; }
+
+.result { display: grid; grid-template-columns: auto 1fr; gap: 8px 28px; align-items: center; }
+.big { font-size: 2.6rem; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1; }
+.verdict { display: inline-block; margin-top: 8px; padding: 2px 10px; border-radius: 4px; font-weight: 500; }
+.verdict.yes { background: var(--ok-bg); color: var(--ok); }
+.verdict.no { background: var(--danger-bg); color: var(--danger); }
+.gauge { position: relative; height: 54px; }
+.gauge .track { position: absolute; left: 0; right: 0; top: 20px; height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--danger-bg), var(--ok-bg)); border: 1px solid var(--rule); }
+.gauge .mark { position: absolute; top: 12px; width: 2px; height: 26px; margin-left: -1px; }
+.gauge .mark.p { background: var(--ink); width: 3px; margin-left: -1.5px; }
+.gauge .mark.t { background: none; border-left: 2px dashed var(--ink-soft); }
+.gauge .mark.b { background: var(--ink-soft); opacity: 0.5; }
+.gauge .lab { position: absolute; font-size: 0.78rem; color: var(--ink-soft); white-space: nowrap; transform: translateX(-50%); }
+.gauge .lab.top { top: -6px; }
+.gauge .lab.bot { top: 38px; }
+.gauge .lab.p { color: var(--ink); font-weight: 600; }
+.queue-line { margin: 14px 0 0; font-size: 0.95rem; }
+
+.contrib { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.contrib td { padding: 5px 6px; border-bottom: 1px solid var(--rule); vertical-align: middle; }
+.contrib td.name { width: 38%; }
+.contrib td.val { width: 18%; color: var(--ink-soft); font-variant-numeric: tabular-nums; text-align: right; }
+.contrib td.barcell { width: 44%; }
+.dbar { position: relative; height: 14px; }
+.dbar::before { content: ""; position: absolute; left: 50%; top: -5px; bottom: -5px; border-left: 1px solid var(--ink-soft); }
+.dbar i { position: absolute; top: 2px; height: 10px; border-radius: 2px; }
+.dbar i.up { left: 50%; background: var(--ok); }
+.dbar i.down { right: 50%; background: var(--danger); }
+.legend { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--ink-soft); margin: 6px 0 0 calc(56% + 6px); }
+
+.ftable { width: 100%; border-collapse: collapse; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.ftable th { text-align: left; font-weight: 500; color: var(--ink-soft); font-size: 0.82rem; padding: 6px; border-bottom: 1px solid var(--rule); }
+.ftable td { padding: 5px 6px; border-bottom: 1px solid var(--rule); }
+.ftable tr.group td { font-weight: 600; padding-top: 14px; border-bottom: 1px solid var(--ink-soft); }
+.ftable .code { font-family: var(--mono); font-size: 0.8rem; color: var(--ink-soft); }
+.ftable .how { color: var(--ink-soft); font-size: 0.84rem; }
+.ftable .num { text-align: right; }
+
+.enc { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.zrow { display: grid; grid-template-columns: 11em 1fr 3.5em; gap: 8px; align-items: center; font-size: 0.85rem; padding: 2px 0; }
+.zrow .zn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zrow .zv { text-align: right; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.zbar { position: relative; height: 10px; }
+.zbar::before { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; border-left: 1px solid var(--ink-soft); }
+.zbar i { position: absolute; top: 1px; height: 8px; border-radius: 2px; background: var(--teal); }
+.onehot { font-size: 0.85rem; margin: 0 0 10px; }
+.onehot .fname { color: var(--ink-soft); margin-bottom: 3px; }
+.chip { display: inline-block; padding: 1px 7px; margin: 0 4px 4px 0; border-radius: 4px; border: 1px solid var(--rule); font-family: var(--mono); font-size: 0.78rem; color: var(--ink-soft); }
+.chip.on { border-color: var(--teal); background: var(--teal); color: #fff; }
+@media (prefers-color-scheme: dark) { .chip.on { color: #0d1f19; } }
+
+.state { margin: 0 0 18px; }
+.muted { color: var(--ink-soft); }
+
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; }
+  .form { position: static; max-height: none; overflow: visible; }
+  .flow { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 10px; }
+  .flow li:nth-child(3)::after { display: none; }
+  .enc { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .flow li:nth-child(3)::after { display: block; }
+  .flow li:nth-child(2n)::after { display: none; }
+  .result { grid-template-columns: 1fr; }
+  .contrib td.name { width: 44%; }
+  .legend { margin-left: 0; }
+  .zrow { grid-template-columns: 8em 1fr 3em; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#conteudo">Pular para o conteúdo</a>
+{{banner}}
+{{masthead}}
+<main id="conteudo" class="page wide">
+  <a class="back" href="/">← Demonstrações</a>
+  <h1>Como o modelo decide</h1>
+  <p class="lead">
+    Descreva uma fatura e o histórico do cliente. O modelo de propensão a pagamento publicado
+    calcula a chance de a fatura ser paga em até 30 dias depois do vencimento, e a página mostra
+    cada etapa por dentro: as features que o treino usa, o vetor que o modelo recebe, a
+    probabilidade contra o limiar e o que pesou para cada lado.
+  </p>
+
+  <ol class="flow" id="fluxo" aria-label="Etapas do modelo">
+    <li><a href="#e-entrada"><span class="n">Entrada</span><span class="v" id="s1">—</span><span class="s">campos do formulário</span></a></li>
+    <li><a href="#e-features"><span class="n">Features</span><span class="v" id="s2">—</span><span class="s">o mesmo cálculo do treino</span></a></li>
+    <li><a href="#e-codificacao"><span class="n">Codificação</span><span class="v" id="s3">—</span><span class="s">escala e one-hot</span></a></li>
+    <li><a href="#e-resultado"><span class="n">Modelo</span><span class="v" id="s4">—</span><span class="s" id="s4s">probabilidade</span></a></li>
+    <li><a href="#e-resultado"><span class="n">Limiar</span><span class="v" id="s5">—</span><span class="s" id="s5s">decisão</span></a></li>
+    <li><a href="#e-resultado"><span class="n">Fila</span><span class="v" id="s6">—</span><span class="s">entre as faturas de hoje</span></a></li>
+  </ol>
+  <p class="flow-note">Cada caixa é uma etapa real do pipeline publicado. Clique para ver os detalhes.</p>
+
+  <div class="layout">
+    <form class="form panel" id="form" novalidate aria-labelledby="e-entrada">
+      <h2 id="e-entrada" style="margin-top:0">Entrada</h2>
+      <div class="presets" role="group" aria-label="Exemplos prontos">
+        <button class="button secondary" type="button" data-preset="bom">Bom pagador</button>
+        <button class="button secondary" type="button" data-preset="medio">Atrasa às vezes</button>
+        <button class="button secondary" type="button" data-preset="risco">Alto risco</button>
+      </div>
+
+      <fieldset>
+        <legend>Fatura</legend>
+        <div class="grid2">
+          <label>Valor (R$)<input name="amount" type="number" min="1" step="0.01" required></label>
+          <label>Forma de pagamento
+            <select name="payment_method">
+              <option value="boleto">Boleto</option><option value="pix">Pix</option>
+              <option value="card">Cartão</option><option value="transfer">Transferência</option>
+            </select></label>
+          <label>Emissão<input name="issue_date" type="date" required></label>
+          <label>Vencimento<input name="due_date" type="date" required></label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Cliente</legend>
+        <div class="grid2">
+          <label>Limite de crédito (R$)<input name="credit_limit" type="number" min="1" step="100" required></label>
+          <label>Cliente desde<input name="customer_since" type="month" required></label>
+          <label>Segmento
+            <select name="segment"><option value="retail">Varejo</option><option value="wholesale">Atacado</option><option value="services">Serviços</option></select></label>
+          <label>Porte
+            <select name="size_tier"><option value="small">Pequeno</option><option value="medium">Médio</option><option value="large">Grande</option></select></label>
+          <label>UF
+            <select name="state"><option>SC</option><option>PR</option><option>RS</option><option>SP</option><option>MG</option></select></label>
+          <label>Canal preferido
+            <select name="preferred_channel"><option value="whatsapp">WhatsApp</option><option value="phone">Telefone</option><option value="email">E-mail</option><option value="sms">SMS</option></select></label>
+        </div>
+        <label class="check" style="margin-top:10px"><input name="opt_out" type="checkbox"> Pediu para não ser contatado</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Faturas anteriores</legend>
+        <table class="past">
+          <thead><tr><th scope="col">#</th><th scope="col">Valor (R$)</th><th scope="col">Dias de atraso</th><th scope="col">Não pagou</th><th><span class="visually-hidden">Remover</span></th></tr></thead>
+          <tbody id="passadas"></tbody>
+        </table>
+        <button class="button secondary" type="button" id="add-past" style="min-height:34px;padding:5px 12px;font-size:0.88rem">+ Fatura anterior</button>
+        <p class="hint">Da mais antiga para a mais recente, uma por mês. Até 24.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Contatos e acordos anteriores</legend>
+        <div class="grid2">
+          <label>Contatos de cobrança<input name="contacts" type="number" min="0" max="200" step="1"></label>
+          <label>Respondidos<input name="replies" type="number" min="0" max="200" step="1"></label>
+          <label>Acordos de parcelamento<input name="agreements" type="number" min="0" max="20" step="1"></label>
+          <label>Acordos quebrados<input name="broken_agreements" type="number" min="0" max="20" step="1"></label>
+        </div>
+      </fieldset>
+      <p class="hint">Atualiza sozinho a cada mudança. Nada é guardado.</p>
+    </form>
+
+    <div>
+      <div id="estado" class="state" role="status" aria-live="polite">
+        <p class="notice"><span class="spinner" aria-hidden="true"></span> Calculando…</p>
+      </div>
+
+      <div id="resultado" hidden>
+        <section class="stage" id="e-resultado" aria-labelledby="h-resultado">
+          <h2 id="h-resultado">Resultado <span class="tag-n">etapas 4 a 6</span></h2>
+          <div class="result">
+            <div>
+              <div class="big" id="r-prob">—</div>
+              <div class="muted" style="font-size:0.9rem">chance de pagar em 30 dias</div>
+              <span class="verdict" id="r-decisao"></span>
+            </div>
+            <div>
+              <div class="gauge" id="gauge" aria-hidden="true">
+                <div class="track"></div>
+                <div class="mark b" id="g-base"></div><span class="lab bot" id="g-base-l"></span>
+                <div class="mark t" id="g-lim"></div><span class="lab bot" id="g-lim-l"></span>
+                <div class="mark p" id="g-prob"></div><span class="lab top p" id="g-prob-l"></span>
+              </div>
+            </div>
+          </div>
+          <p class="queue-line" id="r-fila"></p>
+          <p class="explain" id="r-explica"></p>
+        </section>
+
+        <section class="stage" id="e-porque" aria-labelledby="h-porque">
+          <h2 id="h-porque">O que pesou</h2>
+          <p class="explain" id="c-explica"></p>
+          <table class="contrib"><tbody id="contribs"></tbody></table>
+          <div class="legend" aria-hidden="true"><span>← contra pagar</span><span>a favor de pagar →</span></div>
+        </section>
+
+        <section class="stage" id="e-features" aria-labelledby="h-features">
+          <h2 id="h-features">Features <span class="tag-n">etapa 2</span></h2>
+          <p class="explain">
+            O formulário vira o mesmo conjunto de tabelas que a ingestão produz (cliente, faturas,
+            contatos, acordos), e <code>build_features</code>, a função do treino, calcula as colunas.
+            O histórico considera só o que veio <em>antes</em> desta fatura, como no treino.
+          </p>
+          <div style="overflow-x:auto">
+            <table class="ftable">
+              <thead><tr><th scope="col">Feature</th><th scope="col" class="num">Valor</th><th scope="col">Como foi calculada</th></tr></thead>
+              <tbody id="features"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="stage" id="e-codificacao" aria-labelledby="h-codificacao">
+          <h2 id="h-codificacao">Codificação <span class="tag-n">etapa 3</span></h2>
+          <p class="explain" id="enc-explica">
+            Antes do modelo, o pré-processador ajustado no treino transforma as features num vetor só
+            de números: os valores numéricos viram desvios-padrão em relação à média do treino
+            (0 = cliente típico), e cada categoria vira um conjunto de colunas 0/1 com uma só acesa.
+          </p>
+          <div class="enc">
+            <div>
+              <h3>Numéricas, padronizadas</h3>
+              <div id="enc-num"></div>
+            </div>
+            <div>
+              <h3>Categorias, one-hot</h3>
+              <div id="enc-cat"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <hr class="rule">
+  <p class="pagenav">Outras demonstrações: <a href="/app/fila">Fila de contato</a> · <a href="/app/chat">Chat</a> · <a href="/app/call">Chamada de voz</a></p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const form = $("form");
+const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+const pct = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 1 });
+const num = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
+const CATEGORY = {
+  retail: "Varejo", wholesale: "Atacado", services: "Serviços",
+  small: "Pequeno", medium: "Médio", large: "Grande",
+  whatsapp: "WhatsApp", phone: "Telefone", email: "E-mail", sms: "SMS",
+  boleto: "Boleto", pix: "Pix", card: "Cartão", transfer: "Transferência",
+};
+const MONEY = new Set(["amount", "credit_limit", "hist_avg_amount", "hist_contact_cost"]);
+const RATE = new Set(["amount_to_limit_ratio", "hist_late_rate", "hist_default_rate", "hist_response_rate"]);
+const GROUPS = [["fatura", "Fatura"], ["cliente", "Cliente"], ["histórico", "Histórico"]];
+
+function iso(d) { return d.toISOString().slice(0, 10); }
+function addDays(d, n) { const c = new Date(d); c.setDate(c.getDate() + n); return c; }
+
+const today = new Date();
+const PRESETS = {
+  bom: {
+    invoice: { amount: 2400, payment_method: "pix", issue: -20, term: 30 },
+    customer: { credit_limit: 40000, customer_since: "2019-03", segment: "wholesale", size_tier: "large", state: "SC", preferred_channel: "email", opt_out: false },
+    past: [[2300, 0], [2100, 0], [2500, 1], [2200, 0], [2600, 0], [2400, 0]],
+    contacts: 1, replies: 1, agreements: 0, broken_agreements: 0,
+  },
+  medio: {
+    invoice: { amount: 3200, payment_method: "boleto", issue: -25, term: 30 },
+    customer: { credit_limit: 20000, customer_since: "2022-05", segment: "retail", size_tier: "small", state: "PR", preferred_channel: "whatsapp", opt_out: false },
+    past: [[3000, 0], [2800, 12], [3100, 3], [2900, 18]],
+    contacts: 4, replies: 3, agreements: 1, broken_agreements: 0,
+  },
+  risco: {
+    invoice: { amount: 9800, payment_method: "boleto", issue: -28, term: 30 },
+    customer: { credit_limit: 10000, customer_since: "2025-09", segment: "services", size_tier: "small", state: "SP", preferred_channel: "phone", opt_out: false },
+    past: [[4200, 35, true], [5100, 48], [6000, 60, true], [7300, 41, true]],
+    contacts: 9, replies: 1, agreements: 2, broken_agreements: 2,
+  },
+};
+
+function pastRow(amount, days, defaulted) {
+  const body = $("passadas");
+  if (body.children.length >= 24) return;
+  const tr = document.createElement("tr");
+  const idx = document.createElement("td");
+  const a = Object.assign(document.createElement("input"), { type: "number", min: "1", step: "0.01", value: amount, className: "p-amount" });
+  a.setAttribute("aria-label", "Valor da fatura anterior");
+  const d = Object.assign(document.createElement("input"), { type: "number", min: "0", max: "365", step: "1", value: days, className: "p-days" });
+  d.setAttribute("aria-label", "Dias de atraso");
+  const x = Object.assign(document.createElement("input"), { type: "checkbox", checked: !!defaulted, className: "p-default" });
+  x.setAttribute("aria-label", "Não pagou");
+  const rm = Object.assign(document.createElement("button"), { type: "button", className: "icon", textContent: "×" });
+  rm.setAttribute("aria-label", "Remover fatura anterior");
+  rm.onclick = () => { tr.remove(); renumber(); schedule(); };
+  for (const el of [idx, a, d, x, rm]) {
+    const td = el === idx ? idx : document.createElement("td");
+    if (el !== idx) td.appendChild(el);
+    tr.appendChild(td);
+  }
+  body.appendChild(tr);
+  renumber();
+}
+
+function renumber() {
+  [...$("passadas").children].forEach((tr, i) => { tr.firstChild.textContent = i + 1; });
+  $("add-past").disabled = $("passadas").children.length >= 24;
+}
+
+function applyPreset(name) {
+  const p = PRESETS[name];
+  const issue = addDays(today, p.invoice.issue);
+  form.amount.value = p.invoice.amount;
+  form.payment_method.value = p.invoice.payment_method;
+  form.issue_date.value = iso(issue);
+  form.due_date.value = iso(addDays(issue, p.invoice.term));
+  for (const [k, v] of Object.entries(p.customer)) {
+    if (k === "opt_out") form.opt_out.checked = v; else form[k].value = v;
+  }
+  $("passadas").replaceChildren();
+  for (const [amount, days, defaulted] of p.past) pastRow(amount, days, defaulted);
+  for (const k of ["contacts", "replies", "agreements", "broken_agreements"]) form[k].value = p[k];
+  schedule(0);
+}
+
+function payload() {
+  const past = [...$("passadas").children].map((tr) => ({
+    amount: Number(tr.querySelector(".p-amount").value),
+    days_late: Number(tr.querySelector(".p-days").value || 0),
+    defaulted: tr.querySelector(".p-default").checked,
+  }));
+  return {
+    customer: {
+      credit_limit: Number(form.credit_limit.value),
+      customer_since: form.customer_since.value,
+      segment: form.segment.value, size_tier: form.size_tier.value,
+      state: form.state.value, preferred_channel: form.preferred_channel.value,
+      opt_out: form.opt_out.checked,
+    },
+    invoice: {
+      amount: Number(form.amount.value), payment_method: form.payment_method.value,
+      issue_date: form.issue_date.value, due_date: form.due_date.value,
+    },
+    history: {
+      invoices: past,
+      contacts: Number(form.contacts.value || 0), replies: Number(form.replies.value || 0),
+      agreements: Number(form.agreements.value || 0), broken_agreements: Number(form.broken_agreements.value || 0),
+    },
+  };
+}
+
+function show(kind, text, strong) {
+  const box = document.createElement("div");
+  box.className = "notice " + kind;
+  const p = document.createElement("p");
+  if (strong) { const s = document.createElement("strong"); s.textContent = strong + " "; p.appendChild(s); }
+  p.appendChild(document.createTextNode(text));
+  box.appendChild(p);
+  $("estado").replaceChildren(box);
+}
+
+function fmt(name, value) {
+  if (value === null || value === undefined) return "—";
+  if (typeof value === "boolean") return value ? "sim" : "não";
+  if (typeof value === "string") return CATEGORY[value] || value;
+  if (MONEY.has(name)) return brl.format(value);
+  if (RATE.has(name)) return pct.format(value);
+  return num.format(value);
+}
+
+function place(id, fraction) { $(id).style.left = (Math.max(0, Math.min(1, fraction)) * 100) + "%"; }
+
+function render(data, request) {
+  const nFields = 15 + request.history.invoices.length * 3;
+  $("s1").textContent = `${nFields} valores`;
+  $("s2").textContent = `${data.counts.features} colunas`;
+  $("s3").textContent = data.counts.encoded ? `${data.counts.encoded} números` : "—";
+  $("s4").textContent = pct.format(data.probability);
+  $("s4s").textContent = data.model;
+  $("s5").textContent = data.decision ? "Deve pagar" : "Risco";
+  $("s5s").textContent = `${pct.format(data.probability)} ${data.decision ? "≥" : "<"} ${pct.format(data.threshold)}`;
+  $("s6").textContent = `${data.queue.position}º de ${data.queue.total}`;
+
+  $("r-prob").textContent = pct.format(data.probability);
+  const verdict = $("r-decisao");
+  verdict.className = "verdict " + (data.decision ? "yes" : "no");
+  verdict.textContent = data.decision ? "Deve pagar · acima do limiar" : "Risco · abaixo do limiar";
+  place("g-prob", data.probability); place("g-prob-l", data.probability);
+  $("g-prob-l").textContent = pct.format(data.probability);
+  place("g-lim", data.threshold); place("g-lim-l", data.threshold);
+  $("g-lim-l").textContent = `limiar ${pct.format(data.threshold)}`;
+  const c = data.contributions;
+  const base = c && c.base_probability != null ? c.base_probability : null;
+  $("g-base").hidden = $("g-base-l").hidden = base === null;
+  if (base !== null) {
+    place("g-base", base); place("g-base-l", base);
+    $("g-base-l").textContent = Math.abs(base - data.threshold) < 0.08 ? "" : `média ${pct.format(base)}`;
+  }
+  $("r-fila").textContent = `Na fila de contato de hoje, esta fatura ficaria em ${data.queue.position}º lugar entre ${data.queue.total}: quem tem mais chance de pagar vem primeiro.`;
+  $("r-explica").textContent = `O limiar de ${pct.format(data.threshold)} foi ajustado no treino para equilibrar precisão e revocação; não é 50%. O modelo publicado é ${data.model}.`;
+
+  renderContrib(data);
+  renderFeatures(data);
+  renderEncoded(data);
+  $("estado").replaceChildren();
+  $("resultado").hidden = false;
+}
+
+function renderContrib(data) {
+  const body = $("contribs");
+  body.replaceChildren();
+  const c = data.contributions;
+  if (!c || !c.items.length) {
+    $("c-explica").textContent = "Este modelo não permite decompor a decisão por feature.";
+    return;
+  }
+  const values = Object.fromEntries(data.features.map((f) => [f.name, f.value]));
+  const shown = c.items.slice(0, 10);
+  const rest = c.items.slice(10);
+  const restSum = rest.reduce((s, i) => s + i.value, 0);
+  const rows = rest.length ? [...shown, { label: `Outras ${rest.length} features`, value: restSum, feature: null }] : shown;
+  const max = Math.max(...rows.map((r) => Math.abs(r.value)), 1e-9);
+  for (const item of rows) {
+    const tr = document.createElement("tr");
+    const name = document.createElement("td"); name.className = "name"; name.textContent = item.label;
+    const val = document.createElement("td"); val.className = "val";
+    val.textContent = item.feature ? fmt(item.feature, values[item.feature]) : "";
+    const barTd = document.createElement("td"); barTd.className = "barcell";
+    const bar = document.createElement("div"); bar.className = "dbar";
+    const fill = document.createElement("i");
+    fill.className = item.value >= 0 ? "up" : "down";
+    fill.style.width = (Math.abs(item.value) / max * 50) + "%";
+    bar.appendChild(fill); barTd.appendChild(bar);
+    bar.title = (item.value >= 0 ? "+" : "") + num.format(item.value) + (c.unit === "log-odds" ? " (log-odds)" : "");
+    tr.append(name, val, barTd);
+    body.appendChild(tr);
+  }
+  const start = c.base_probability != null ? `Partindo da média do treino (${pct.format(c.base_probability)}), ` : "";
+  $("c-explica").textContent = `${start}cada barra mostra quanto uma feature empurrou esta fatura para pagar (verde) ou para não pagar (vermelho). Método: ${c.method}. As barras somam a diferença entre a média e o resultado${c.unit === "log-odds" ? ", em log-odds" : ""}.`;
+}
+
+function renderFeatures(data) {
+  const body = $("features");
+  body.replaceChildren();
+  for (const [key, title] of GROUPS) {
+    const rows = data.features.filter((f) => f.group === key);
+    if (!rows.length) continue;
+    const g = document.createElement("tr"); g.className = "group";
+    const gt = document.createElement("td"); gt.colSpan = 3; gt.textContent = title;
+    g.appendChild(gt); body.appendChild(g);
+    for (const f of rows) {
+      const tr = document.createElement("tr");
+      const n = document.createElement("td");
+      n.textContent = f.label;
+      const code = document.createElement("div"); code.className = "code"; code.textContent = f.name;
+      n.appendChild(code);
+      const v = document.createElement("td"); v.className = "num"; v.textContent = fmt(f.name, f.value);
+      const h = document.createElement("td"); h.className = "how"; h.textContent = f.derived || "do formulário";
+      tr.append(n, v, h);
+      body.appendChild(tr);
+    }
+  }
+}
+
+function renderEncoded(data) {
+  const numBox = $("enc-num"), catBox = $("enc-cat");
+  numBox.replaceChildren(); catBox.replaceChildren();
+  if (!data.encoded) {
+    numBox.textContent = "Este modelo não expõe o pré-processador.";
+    return;
+  }
+  const labels = Object.fromEntries(data.features.map((f) => [f.name, f.label]));
+  const numeric = data.encoded.filter((e) => e.kind !== "onehot");
+  for (const e of numeric) {
+    const row = document.createElement("div"); row.className = "zrow";
+    const n = document.createElement("span"); n.className = "zn"; n.textContent = labels[e.feature] || e.feature; n.title = e.feature;
+    const bar = document.createElement("div"); bar.className = "zbar";
+    const fill = document.createElement("i");
+    const z = Math.max(-3, Math.min(3, e.value));
+    fill.style.width = (Math.abs(z) / 3 * 50) + "%";
+    fill.style.left = z >= 0 ? "50%" : (50 - Math.abs(z) / 3 * 50) + "%";
+    bar.appendChild(fill);
+    const v = document.createElement("span"); v.className = "zv";
+    v.textContent = e.kind === "boolean" ? (e.value ? "1" : "0") : (e.value >= 0 ? "+" : "") + num.format(e.value);
+    row.append(n, bar, v);
+    numBox.appendChild(row);
+  }
+  const groups = new Map();
+  for (const e of data.encoded.filter((e) => e.kind === "onehot")) {
+    if (!groups.has(e.feature)) groups.set(e.feature, []);
+    groups.get(e.feature).push(e);
+  }
+  for (const [feature, cols] of groups) {
+    const box = document.createElement("div"); box.className = "onehot";
+    const t = document.createElement("div"); t.className = "fname"; t.textContent = labels[feature] || feature;
+    box.appendChild(t);
+    for (const col of cols) {
+      const chip = document.createElement("span");
+      chip.className = "chip" + (col.value >= 0.5 ? " on" : "");
+      chip.textContent = String(col.category);
+      box.appendChild(chip);
+    }
+    catBox.appendChild(box);
+  }
+  const ncat = data.encoded.length - numeric.length;
+  $("enc-explica").textContent = `Antes do modelo, o pré-processador ajustado no treino transforma as ${data.counts.features} features em ${data.counts.encoded} números: ${numeric.length} numéricas viram desvios-padrão em relação à média do treino (0 = cliente típico; a barra vai de −3 a +3), e as categorias viram ${ncat} colunas 0/1, com uma só acesa por categoria.`;
+}
+
+let timer = null;
+let seq = 0;
+function schedule(delay = 350) {
+  clearTimeout(timer);
+  timer = setTimeout(run, delay);
+}
+
+async function run() {
+  if (!form.amount.value || !form.issue_date.value || !form.due_date.value || !form.credit_limit.value || !form.customer_since.value) {
+    show("", "Preencha valor, datas, limite de crédito e a data de cadastro.");
+    return;
+  }
+  const request = payload();
+  const mine = ++seq;
+  let response;
+  try {
+    response = await fetch("/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(request),
+    });
+  } catch {
+    if (mine === seq) show("warn", "Verifique a conexão e tente de novo.", "Sem conexão com o servidor.");
+    return;
+  }
+  if (mine !== seq) return;
+  if (response.ok) { render(await response.json(), request); return; }
+  $("resultado").hidden = true;
+  if (response.status === 404) {
+    show("", "Esta página aparece assim que um modelo de propensão for publicado (collection train).", "Nenhum modelo treinado ainda.");
+  } else if (response.status === 422) {
+    show("warn", "Confira os campos: o vencimento não pode ser antes da emissão, e respondidos e acordos quebrados não podem passar do total.", "Algum valor não foi aceito.");
+  } else if (response.status === 503) {
+    show("warn", "O servidor não conseguiu carregar o modelo agora; costuma voltar em instantes.", "O modelo está indisponível no momento.");
+  } else {
+    show("warn", "Tente de novo em instantes.", "Não foi possível calcular.");
+  }
+}
+
+form.addEventListener("input", () => schedule());
+form.addEventListener("change", () => schedule());
+for (const b of document.querySelectorAll("[data-preset]")) b.onclick = () => applyPreset(b.dataset.preset);
+$("add-past").onclick = () => {
+  const rows = $("passadas").children;
+  const last = rows.length ? Number(rows[rows.length - 1].querySelector(".p-amount").value) : Number(form.amount.value || 1000);
+  pastRow(last || 1000, 0, false);
+  schedule();
+};
+applyPreset("medio");
+</script>
+</body>
+</html>
