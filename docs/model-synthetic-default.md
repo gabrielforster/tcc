@@ -10,8 +10,8 @@
 > real payment behavior and must not be cited as findings.
 
 - Target: `target_future_default`
-- Champion: **random_forest + class_weight**
-- Decision threshold (tuned on validation): **0.49**
+- Champion: **xgboost + scale_pos_weight**
+- Decision threshold (tuned on validation): **0.63**
 - Splits: 7545 train / 1618 validation / 1617 test
 
 
@@ -22,36 +22,36 @@ is scored on rows that precede its own training data.
 
 | model                              |   cv_average_precision |   cv_std |   accuracy |   precision |   recall |     f1 |   roc_auc |   average_precision |   brier |
 |:-----------------------------------|-----------------------:|---------:|-----------:|------------:|---------:|-------:|----------:|--------------------:|--------:|
-| random_forest + class_weight       |                 0.3501 |   0.0502 |     0.746  |      0.3644 |   0.5675 | 0.4438 |    0.7699 |              0.3872 |  0.1622 |
-| xgboost + scale_pos_weight         |                 0.3325 |   0.0466 |     0.6755 |      0.3223 |   0.7405 | 0.4491 |    0.7654 |              0.3804 |  0.1966 |
-| logistic_regression + class_weight |                 0.3406 |   0.0537 |     0.6854 |      0.3237 |   0.699  | 0.4425 |    0.7549 |              0.366  |  0.2064 |
-| logistic_regression (baseline)     |                 0.3445 |   0.0523 |     0.8115 |      0.4322 |   0.1765 | 0.2506 |    0.7541 |              0.3658 |  0.132  |
-| xgboost + smote                    |                 0.3115 |   0.05   |     0.801  |      0.3949 |   0.2145 | 0.278  |    0.7473 |              0.362  |  0.1365 |
-| random_forest + smote              |                 0.3353 |   0.0525 |     0.7942 |      0.3942 |   0.2837 | 0.33   |    0.7555 |              0.3402 |  0.1423 |
+| xgboost + scale_pos_weight         |                 0.3512 |   0.0494 |     0.6996 |      0.3274 |   0.7528 | 0.4564 |    0.7799 |              0.383  |  0.1907 |
+| random_forest + class_weight       |                 0.3647 |   0.0543 |     0.7503 |      0.3588 |   0.6236 | 0.4555 |    0.7837 |              0.3781 |  0.1624 |
+| xgboost + smote                    |                 0.3274 |   0.0467 |     0.8127 |      0.4111 |   0.2731 | 0.3282 |    0.7663 |              0.37   |  0.1292 |
+| logistic_regression (baseline)     |                 0.3587 |   0.0534 |     0.8282 |      0.4696 |   0.1993 | 0.2798 |    0.7686 |              0.3639 |  0.1246 |
+| logistic_regression + class_weight |                 0.3566 |   0.0533 |     0.6996 |      0.3223 |   0.7196 | 0.4452 |    0.7694 |              0.3632 |  0.2008 |
+| random_forest + smote              |                 0.3382 |   0.0466 |     0.7936 |      0.3648 |   0.3137 | 0.3373 |    0.7622 |              0.3254 |  0.1392 |
 
 ## Test result (champion, scored once)
 
 |   accuracy |   precision |   recall |     f1 |   roc_auc |   average_precision |   brier |
 |-----------:|------------:|---------:|-------:|----------:|--------------------:|--------:|
-|     0.7619 |      0.3803 |   0.7105 | 0.4954 |    0.8181 |              0.4143 |   0.154 |
+|     0.7817 |      0.4009 |    0.632 | 0.4906 |     0.809 |              0.4062 |  0.1812 |
 
 ### Against the majority-class baseline
 
 A model is only useful if it beats predicting the majority class every time:
 
-| model                        |   accuracy |   average_precision |   roc_auc |
-|:-----------------------------|-----------:|--------------------:|----------:|
-| majority class               |     0.8355 |              0.1645 |    0.5    |
-| random_forest + class_weight |     0.7619 |              0.4143 |    0.8181 |
+| model                      |   accuracy |   average_precision |   roc_auc |
+|:---------------------------|-----------:|--------------------:|----------:|
+| majority class             |     0.8336 |              0.1664 |     0.5   |
+| xgboost + scale_pos_weight |     0.7817 |              0.4062 |     0.809 |
 
 ### Confusion matrix
 
 |                 |   predicted negative |   predicted positive |
 |:----------------|---------------------:|---------------------:|
-| actual negative |                 1043 |                  308 |
-| actual positive |                   77 |                  189 |
+| actual negative |                 1094 |                  254 |
+| actual positive |                   99 |                  170 |
 
-Positive rate in the test split: 16.45% (1617 receivables).
+Positive rate in the test split: 16.64% (1617 receivables).
 
 
 ## Tuned hyperparameters
@@ -62,4 +62,4 @@ Positive rate in the test split: 16.45% (1617 receivables).
 
 ## Curves
 
-![default-curves](models/synthetic/default-curves.png)
+Stored in object storage as `platform/plots/default-v2-curves.png`.
