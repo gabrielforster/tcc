@@ -14,6 +14,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from collection.api.chat import ChatService, create_router
 from collection.api.landing import create_landing_router
+from collection.api.persona import create_persona_router
 from collection.api.preview import create_preview_router
 from collection.api.queue import create_queue_router
 from collection.api.ranking import InvalidBatch, rank
@@ -153,6 +154,7 @@ def create_app(
     app.include_router(create_landing_router(chat_enabled=settings.chat_enabled))
     app.include_router(create_queue_router(registry))
     app.include_router(create_preview_router(registry))
+    app.include_router(create_persona_router(registry, chat if settings.chat_enabled else None))
 
     @app.get("/health", response_model=HealthResponse)
     def health() -> HealthResponse:

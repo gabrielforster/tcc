@@ -39,6 +39,43 @@ tbody tr:last-child td { border-bottom: 0; }
 }
 .state { margin: 18px 0; }
 .page.wide, .masthead { max-width: 1120px; }
+
+tbody tr { cursor: pointer; }
+tbody tr:hover td { background: var(--info-bg); }
+.more { font: inherit; font-size: 0.85rem; color: var(--teal); background: none; border: 1px solid var(--rule); border-radius: 4px; padding: 2px 8px; cursor: pointer; }
+.more:hover { border-color: var(--teal); }
+
+dialog.item { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 48px); border: 1px solid var(--rule); border-radius: var(--radius); background: var(--paper); color: var(--ink); padding: 0; }
+dialog.item::backdrop { background: rgb(0 0 0 / 0.35); }
+.item-head { display: flex; justify-content: space-between; align-items: start; gap: 16px; padding: 20px 22px 8px; position: sticky; top: 0; background: var(--paper); border-bottom: 1px solid var(--rule); }
+.item-head h2 { margin: 0; font-size: 1.15rem; }
+.item-head .sub { color: var(--ink-soft); font-size: 0.9rem; }
+.item-body { padding: 16px 22px 22px; }
+.close { font: inherit; font-size: 1.3rem; line-height: 1; border: 0; background: none; color: var(--ink-soft); cursor: pointer; padding: 4px 8px; }
+.score { display: grid; grid-template-columns: auto 1fr; gap: 6px 22px; align-items: center; margin: 4px 0 18px; }
+.score .p { font-size: 2rem; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1; }
+.meter { position: relative; height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--danger-bg), var(--ok-bg)); border: 1px solid var(--rule); }
+.meter .pt { position: absolute; top: -6px; width: 3px; height: 20px; margin-left: -1.5px; background: var(--ink); }
+.meter .th { position: absolute; top: -6px; height: 20px; border-left: 2px dashed var(--ink-soft); }
+.meter-l { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--ink-soft); margin-top: 6px; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 28px; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0; font-size: 0.92rem; }
+.kv dt { color: var(--ink-soft); }
+.kv dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.item h3 { font-size: 0.95rem; margin: 18px 0 8px; }
+.wbar { display: grid; grid-template-columns: 12em 1fr; gap: 10px; align-items: center; font-size: 0.88rem; padding: 3px 0; }
+.wbar .t { position: relative; height: 10px; }
+.wbar .t::before { content: ""; position: absolute; left: 50%; top: -4px; bottom: -4px; border-left: 1px solid var(--ink-soft); }
+.wbar .t i { position: absolute; top: 1px; height: 8px; border-radius: 2px; }
+.wbar .t i.up { left: 50%; background: var(--ok); }
+.wbar .t i.down { right: 50%; background: var(--danger); }
+.bubble { background: var(--paper-raised); border: 1px solid var(--rule); border-radius: 10px 10px 10px 2px; padding: 10px 12px; font-size: 0.93rem; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+@media (max-width: 640px) {
+  .cols { grid-template-columns: 1fr; }
+  .wbar { grid-template-columns: 9em 1fr; }
+  tbody tr:hover td { background: none; }
+}
 </style>
 </head>
 <body>
@@ -79,6 +116,7 @@ tbody tr:last-child td { border-bottom: 0; }
             <th scope="col" class="num">Dias em atraso</th>
             <th scope="col" class="num">Chance de pagar em 30 dias</th>
             <th scope="col">Decisão no limiar</th>
+            <th scope="col"><span class="visually-hidden">Detalhes</span></th>
           </tr>
         </thead>
         <tbody id="linhas"></tbody>
@@ -88,6 +126,17 @@ tbody tr:last-child td { border-bottom: 0; }
 
   <hr class="rule">
   <p class="pagenav">Outras demonstrações: <a href="/app/modelo">Como o modelo decide</a> · <a href="/app/chat">Chat</a> · <a href="/app/call">Chamada de voz</a></p>
+
+  <dialog class="item" id="item" aria-labelledby="item-titulo">
+    <div class="item-head">
+      <div>
+        <h2 id="item-titulo">Fatura</h2>
+        <div class="sub" id="item-sub"></div>
+      </div>
+      <button class="close" type="button" id="item-fechar" aria-label="Fechar">×</button>
+    </div>
+    <div class="item-body" id="item-corpo"><p class="notice"><span class="spinner" aria-hidden="true"></span> Carregando…</p></div>
+  </dialog>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -145,10 +194,18 @@ function render(data) {
     tag.className = "tag " + (entry.decision ? "yes" : "no");
     tag.textContent = entry.decision ? "Deve pagar" : "Risco";
     cell(tr, "Decisão no limiar", tag);
+    const more = Object.assign(document.createElement("button"), { type: "button", className: "more", textContent: "Detalhes" });
+    more.setAttribute("aria-label", `Detalhes da fatura na posição ${entry.priority}`);
+    more.onclick = (event) => { event.stopPropagation(); openItem(entry.invoice_id); };
+    cell(tr, "", more);
+    tr.onclick = () => openItem(entry.invoice_id);
     body.appendChild(tr);
   }
   $("estado").replaceChildren();
   $("resultado").hidden = false;
+  // A link to /app/fila#<invoice id> opens that item's details.
+  const linked = decodeURIComponent(location.hash.slice(1));
+  if (linked && data.entries.some((e) => e.invoice_id === linked)) openItem(linked);
 }
 
 async function load() {
@@ -175,6 +232,115 @@ async function load() {
   show("warn", '<p><strong>Não foi possível montar a fila.</strong> Tente de novo em instantes.</p><p><button class="button secondary" type="button" id="retry">Tentar de novo</button></p>');
   $("retry").onclick = load;
 }
+
+const CATEGORY = {
+  retail: "Varejo", wholesale: "Atacado", services: "Serviços",
+  small: "Pequeno", medium: "Médio", large: "Grande",
+  whatsapp: "WhatsApp", phone: "Telefone", email: "E-mail", sms: "SMS",
+  boleto: "Boleto", pix: "Pix", card: "Cartão", transfer: "Transferência",
+};
+const day = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("pt-BR");
+const HISTORY = ["hist_invoice_count", "hist_avg_days_late", "hist_late_rate", "hist_default_rate", "hist_contact_count", "hist_response_rate", "hist_broken_agreements"];
+
+function el(tag, props, ...children) {
+  const node = Object.assign(document.createElement(tag), props || {});
+  for (const child of children) node.append(child);
+  return node;
+}
+
+function kv(pairs) {
+  const dl = el("dl", { className: "kv" });
+  for (const [k, v] of pairs) dl.append(el("dt", { textContent: k }), el("dd", { textContent: v }));
+  return dl;
+}
+
+function value(feature) {
+  const v = feature.value;
+  if (v === null || v === undefined) return "—";
+  if (/rate/.test(feature.name)) return pct.format(v);
+  if (feature.name.includes("amount") || feature.name.includes("cost")) return brl.format(v);
+  return new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 }).format(v);
+}
+
+function renderItem(d) {
+  $("item-titulo").textContent = `${d.priority}º na fila · ${brl.format(d.invoice.amount)}`;
+  $("item-sub").textContent = `Fatura ${d.invoice.invoice_id} · cliente ${d.customer.customer_id}`;
+  const body = $("item-corpo");
+  body.replaceChildren();
+
+  const meter = el("div", { className: "meter" });
+  meter.setAttribute("aria-hidden", "true");
+  const pt = el("i", { className: "pt" }); pt.style.left = d.probability * 100 + "%";
+  const th = el("i", { className: "th" }); th.style.left = d.threshold * 100 + "%";
+  meter.append(pt, th);
+  const tag = el("span", { className: "tag " + (d.decision ? "yes" : "no"), textContent: d.decision ? "Deve pagar" : "Risco" });
+  body.append(el("div", { className: "score" },
+    el("div", {}, el("div", { className: "p", textContent: pct.format(d.probability) }), tag),
+    el("div", {}, meter, el("div", { className: "meter-l" }, el("span", { textContent: "0%" }), el("span", { textContent: `limiar ${pct.format(d.threshold)}` }), el("span", { textContent: "100%" })))));
+
+  const c = d.customer, inv = d.invoice;
+  body.append(el("div", { className: "cols" },
+    el("div", {}, el("h3", { textContent: "Fatura" }), kv([
+      ["Valor", brl.format(inv.amount)], ["Dias em atraso", String(inv.days_late)],
+      ["Emissão", day(inv.issue_date)], ["Vencimento", day(inv.due_date)],
+      ["Forma de pagamento", CATEGORY[inv.payment_method] || inv.payment_method],
+    ])),
+    el("div", {}, el("h3", { textContent: "Cliente" }), kv([
+      ["Segmento", CATEGORY[c.segment] || c.segment], ["Porte", CATEGORY[c.size_tier] || c.size_tier],
+      ["UF", c.state], ["Canal preferido", CATEGORY[c.preferred_channel] || c.preferred_channel],
+      ["Limite de crédito", brl.format(c.credit_limit)], ["Cliente desde", c.customer_since],
+      ["Pediu para não ser contatado", c.opt_out ? "sim" : "não"],
+    ]))));
+
+  const byName = Object.fromEntries(d.features.map((f) => [f.name, f]));
+  body.append(el("h3", { textContent: "Histórico" }), kv(HISTORY.filter((n) => byName[n]).map((n) => [byName[n].label, value(byName[n])])));
+
+  if (d.contributions && d.contributions.items.length) {
+    body.append(el("h3", { textContent: "O que mais pesou" }));
+    const top = d.contributions.items.slice(0, 6);
+    const max = Math.max(...top.map((i) => Math.abs(i.value)), 1e-9);
+    for (const item of top) {
+      const bar = el("i", { className: item.value >= 0 ? "up" : "down" });
+      bar.style.width = (Math.abs(item.value) / max) * 50 + "%";
+      const track = el("div", { className: "t" }, bar);
+      track.title = item.value >= 0 ? "a favor de pagar" : "contra pagar";
+      body.append(el("div", { className: "wbar" }, el("span", { textContent: item.label }), track));
+    }
+  }
+
+  body.append(el("h3", { textContent: "Contato do agente proativo" }));
+  if (d.contact.text && d.contact.sendable) {
+    body.append(el("p", { className: "bubble", textContent: d.contact.text }));
+  } else if (d.contact.reason === "opt_out") {
+    body.append(el("p", { className: "notice", textContent: "Este cliente pediu para não ser contatado: o agente proativo não escreve nenhuma mensagem." }));
+  } else {
+    body.append(el("p", { className: "notice warn", textContent: "O verificador de conformidade barrou a mensagem; o caso iria para uma pessoa." }));
+  }
+
+  body.append(el("div", { className: "actions" },
+    el("a", { className: "button primary", href: d.links.chat, textContent: "Conversar no chat como este cliente" }),
+    el("a", { className: "button secondary", href: d.links.call, textContent: "Ligar como este cliente" })));
+}
+
+async function openItem(invoiceId) {
+  const dialog = $("item");
+  $("item-titulo").textContent = "Fatura";
+  $("item-sub").textContent = invoiceId;
+  $("item-corpo").replaceChildren(el("p", { className: "notice", textContent: "Carregando…" }));
+  if (!dialog.open) dialog.showModal();
+  history.replaceState(null, "", "#" + encodeURIComponent(invoiceId));
+  try {
+    const response = await fetch("/queue/" + encodeURIComponent(invoiceId), { headers: { Accept: "application/json" } });
+    if (!response.ok) throw new Error(String(response.status));
+    renderItem(await response.json());
+  } catch {
+    $("item-corpo").replaceChildren(el("p", { className: "notice warn", textContent: "Não foi possível carregar os detalhes. Tente de novo." }));
+  }
+}
+
+$("item").addEventListener("close", () => history.replaceState(null, "", location.pathname));
+$("item-fechar").onclick = () => $("item").close();
+$("item").addEventListener("click", (event) => { if (event.target === $("item")) $("item").close(); });
 
 load();
 </script>

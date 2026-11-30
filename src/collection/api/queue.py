@@ -47,11 +47,17 @@ class QueueResponse(BaseModel):
 
 
 @lru_cache(maxsize=2)
-def demo_book(as_of: date) -> tuple[pd.DataFrame, pd.DataFrame]:
+def demo_tables(as_of: date) -> dict[str, pd.DataFrame]:
+    """The anonymized demo book of `as_of`; the same seed gives the same ids in every process."""
     raw = SyntheticSource(
         n_customers=BOOK_CUSTOMERS, n_invoices=BOOK_INVOICES, seed=BOOK_SEED, as_of=as_of
     ).extract()
-    tables = anonymize(raw, tenant=BOOK_TENANT)
+    return anonymize(raw, tenant=BOOK_TENANT)
+
+
+@lru_cache(maxsize=2)
+def demo_book(as_of: date) -> tuple[pd.DataFrame, pd.DataFrame]:
+    tables = demo_tables(as_of)
     invoices = tables["invoices"]
     open_book = invoices[
         (invoices["status"] == "open")

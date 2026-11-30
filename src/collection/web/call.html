@@ -42,6 +42,7 @@
 <main id="conteudo" class="page narrow">
   <a class="back" href="/">← Demonstrações</a>
   <h1>Ligue para o agente</h1>
+  {{persona}}
   <p class="notice">Esta ligação está sendo transcrita e registrada. O aviso é falado no início da
     chamada e não pode ser pulado. Você pode pedir para falar com uma pessoa a qualquer momento.</p>
 
@@ -211,7 +212,8 @@ async function call() {
   let response;
   try {
     response = await fetch("/call/start", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(document.querySelector("main").dataset.cliente ? { invoice_id: document.querySelector("main").dataset.cliente } : {}),
     });
   } catch {
     response = null;

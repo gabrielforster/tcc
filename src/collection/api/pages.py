@@ -32,6 +32,8 @@ def render(name: str, **values: str) -> str:
         "site_css": (WEB_DIR / "site.css").read_text(encoding="utf-8"),
         "banner": _BANNER,
         "masthead": _MASTHEAD,
+        # Filled in only when a page is opened as a customer from the queue.
+        "persona": "",
     }
     for key, value in {**shared, **values}.items():
         html = html.replace("{{" + key + "}}", value)
