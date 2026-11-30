@@ -69,14 +69,13 @@ class AnthropicClient(LLMClient):
         self,
         model: str | None = None,
         max_tokens: int = 512,
-        temperature: float = 0.0,
         timeout: float = 20.0,
     ) -> None:
         self.model = model or settings.llm_model
         self.max_tokens = max_tokens
-        # Zero temperature: the same question must not produce a different instalment plan
-        # on a second reading, and the evaluation has to be reproducible to be reportable.
-        self.temperature = temperature
+        # No `temperature`: the anthropic SDK 1.x removed the sampling parameters (passing
+        # one is a TypeError) and current models reject non-default values. Reproducibility
+        # comes from the grounded prompt and the faithfulness check, not from sampling.
         self.timeout = timeout
         self._client = None
 
@@ -104,7 +103,6 @@ class AnthropicClient(LLMClient):
             response = client.messages.create(
                 model=self.model,
                 max_tokens=self.max_tokens,
-                temperature=self.temperature,
                 system=system,
                 messages=[{"role": "user", "content": user}],
             )

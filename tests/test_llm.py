@@ -303,13 +303,14 @@ def fake_sdk(monkeypatch):
     return _FakeAnthropic
 
 
-def test_the_anthropic_client_sends_a_reproducible_request_and_reads_text_only(fake_sdk):
+def test_the_anthropic_client_sends_no_sampling_parameters_and_reads_text_only(fake_sdk):
     from collection.llm.client import AnthropicClient
 
     completion = AnthropicClient(model="claude-test").complete("system", "user")
 
     [request] = fake_sdk.requests
-    assert request["temperature"] == 0.0, "the same question must get the same plan"
+    # The SDK 1.x signature has no sampling parameters: sending one is a TypeError.
+    assert not {"temperature", "top_p", "top_k"} & request.keys()
     assert request["max_tokens"] == 512
     assert request["system"] == "system"
     assert request["messages"] == [{"role": "user", "content": "user"}]
