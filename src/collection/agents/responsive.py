@@ -5,6 +5,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from collection.agents.account import AccountBook
 from collection.agents.base import Agent
 from collection.agents.conversation import (
     CONTEXT_WINDOW,
@@ -17,6 +18,8 @@ from collection.agents.conversation import (
 from collection.agents.events import Event, EventType
 from collection.agents.intent import Classification, Intent, IntentClassifier
 from collection.agents.spoken import select
+from collection.agents.tools import Action, Toolbox
+from collection.outreach.compose import OPT_OUT_TOKEN
 from collection.rag.index import MIN_RELEVANCE, TOP_K, Retrieved, VectorIndex
 from collection.telemetry import (
     RESPONDER_DURATION,
@@ -42,6 +45,7 @@ SMALL_TALK_REPLY = "Olá! Posso ajudar com a sua pendência, um parcelamento ou 
 # Spoken figures are read back: recognition error on numbers is high (docs/voice.md).
 CONFIRM_PREFIX = 'Entendi: "{transcript}". Confirma que é isso?'
 UNCLEAR_LIMIT = 3
+HANDOVER_TEXT = "Vou encaminhar o seu atendimento para uma pessoa da equipe."
 
 
 @dataclass
@@ -54,6 +58,21 @@ class Answer:
 
 class Responder(ABC):
     name: str
+    # A tool-using responder is handed the customer's account and decides for itself when
+    # a person is needed, so the lexical unclear counter and small-talk reply are skipped.
+    uses_tools: bool = False
+
+    def respond_with_tools(
+        self,
+        message: str,
+        intent: Intent,
+        passages: list[Retrieved],
+        history: Conversation | None,
+        toolbox: Toolbox,
+        *,
+        max_words: int | None = None,
+    ) -> Answer:
+        return self.respond(message, intent, passages, history, max_words=max_words)
 
     @abstractmethod
     def respond(
@@ -132,6 +151,7 @@ class Reply:
     latency_ms: float
     query: str = ""
     queries: list[str] = field(default_factory=list)
+    actions: list[Action] = field(default_factory=list)
 
 
 class ResponsiveAgent(Agent):
@@ -147,8 +167,10 @@ class ResponsiveAgent(Agent):
         context_window: int = CONTEXT_WINDOW,
         clock: Callable[[], float] = time.perf_counter,
         transcriber: Transcriber | None = None,
+        accounts: AccountBook | None = None,
     ) -> None:
         self.index = index
+        self.accounts = accounts
         self.classifier = classifier or IntentClassifier()
         self.responder = responder or TemplateResponder()
         self.rewriter = rewriter or get_rewriter("concat")
@@ -156,6 +178,8 @@ class ResponsiveAgent(Agent):
         self.transcriber = transcriber
         self.clock = clock
         self._unclear: dict[str, int] = {}
+        # Per customer, like `_unclear`: a later turn's boleto must follow the agreement.
+        self._agreements: dict[str, dict[str, dict]] = {}
         self.vocabulary = build_vocabulary(
             [chunk.text for chunk in getattr(index, "chunks", [])], self.classifier
         )
@@ -176,13 +200,15 @@ class ResponsiveAgent(Agent):
             self.context_window,
         )
 
+        if self.responder.uses_tools:
+            return self._answer_with_tools(
+                message, classification, customer_id, history, started, max_words
+            )
+
         reason = self._escalation_reason(classification, customer_id)
         if reason is not None:
             return Reply(
-                answer=Answer(
-                    text="Vou encaminhar o seu atendimento para uma pessoa da equipe.",
-                    grounded=False,
-                ),
+                answer=Answer(text=HANDOVER_TEXT, grounded=False),
                 classification=classification,
                 passages=[],
                 escalated=True,
@@ -220,6 +246,55 @@ class ResponsiveAgent(Agent):
             queries=queries,
         )
 
+    def _answer_with_tools(
+        self,
+        message: str,
+        classification: Classification,
+        customer_id: str,
+        history: Conversation | None,
+        started: float,
+        max_words: int | None,
+    ) -> Reply:
+        def reply(answer: Answer, reason: str | None, **extra: object) -> Reply:
+            return Reply(
+                answer=answer,
+                classification=classification,
+                escalated=reason is not None,
+                escalation_reason=reason,
+                latency_ms=(self.clock() - started) * 1000,
+                **extra,  # type: ignore[arg-type]
+            )
+
+        # Policy, not judgement: a dispute goes to a person whatever the model would say.
+        if classification.intent in ALWAYS_ESCALATE:
+            return reply(
+                Answer(text=HANDOVER_TEXT, grounded=False), "dispute", passages=[], query=message
+            )
+        if classification.intent is Intent.OPT_OUT:
+            return reply(Answer(text="", grounded=True), None, passages=[], query=message)
+
+        queries = self.rewriter.queries(message, history)
+        passages = self._retrieve(queries)
+        account = self.accounts.lookup(customer_id) if self.accounts is not None else None
+        toolbox = Toolbox(account=account, agreements=self._agreements.setdefault(customer_id, {}))
+        answer = self._respond(
+            message, classification.intent, passages, history, max_words, toolbox
+        )
+        escalation = toolbox.escalated()
+        reason = None
+        if escalation is not None:
+            reason = str(escalation.payload["reason"])
+        elif not answer.grounded:
+            reason = "no_grounding"
+        return reply(
+            answer,
+            reason,
+            passages=passages,
+            query=queries[-1],
+            queries=queries,
+            actions=list(toolbox.actions),
+        )
+
     def _respond(
         self,
         message: str,
@@ -227,13 +302,21 @@ class ResponsiveAgent(Agent):
         passages: list[Retrieved],
         history: Conversation | None,
         max_words: int | None,
+        toolbox: Toolbox | None = None,
     ) -> Answer:
         about = describe_responder(self.responder)
         with (
             span("responder", responder=self.responder.name, intent=intent.value, **about) as cur,
             timed(RESPONDER_DURATION, **about) as labels,
         ):
-            answer = self.responder.respond(message, intent, passages, history, max_words=max_words)
+            if toolbox is not None:
+                answer = self.responder.respond_with_tools(
+                    message, intent, passages, history, toolbox, max_words=max_words
+                )
+            else:
+                answer = self.responder.respond(
+                    message, intent, passages, history, max_words=max_words
+                )
             labels["responder"] = answer.responder
             labels["grounded"] = answer.grounded
             cur.set_attributes({"answer.responder": answer.responder, "grounded": answer.grounded})
@@ -324,6 +407,13 @@ class ResponsiveAgent(Agent):
         budget = event.payload.get("reply_max_words")
         max_words = max(0, int(budget) - spoken_words(read_back)) if budget else None
 
+        transcript = {"transcript": heard.text} if heard is not None else {}
+        # The keyword every outbound contact advertises; matched exactly, never classified.
+        if message.strip(" .!").upper() == OPT_OUT_TOKEN:
+            return [
+                event.caused(EventType.OPT_OUT_REQUESTED, source="responsive_agent", **transcript)
+            ]
+
         history = event.payload.get("history")
         reply = self.answer(
             message,
@@ -332,24 +422,35 @@ class ResponsiveAgent(Agent):
             max_words=max_words,
         )
 
-        if reply.classification.intent is Intent.OPT_OUT:
+        opted_out = any(a.type is EventType.OPT_OUT_REQUESTED for a in reply.actions)
+        if reply.classification.intent is Intent.OPT_OUT or opted_out:
             return [
-                event.caused(
-                    EventType.OPT_OUT_REQUESTED,
-                    source="responsive_agent",
-                    **({"transcript": heard.text} if heard is not None else {}),
-                )
+                event.caused(EventType.OPT_OUT_REQUESTED, source="responsive_agent", **transcript)
             ]
 
+        # What the customer asked to have done (an agreement, a promise) stands even when
+        # the conversation then goes to a person.
+        recorded = [
+            event.caused(action.type, **action.payload)
+            for action in reply.actions
+            if action.type not in (EventType.ESCALATED_TO_HUMAN, EventType.OPT_OUT_REQUESTED)
+        ]
+
         if reply.escalated:
+            escalation = next(
+                (a for a in reply.actions if a.type is EventType.ESCALATED_TO_HUMAN), None
+            )
+            detail = {"detail": escalation.payload["detail"]} if escalation else {}
             return [
+                *recorded,
                 event.caused(
                     EventType.ESCALATED_TO_HUMAN,
                     reason=reply.escalation_reason,
                     intent=reply.classification.intent.value,
                     confidence=reply.classification.confidence,
-                    **({"transcript": heard.text} if heard is not None else {}),
-                )
+                    **detail,
+                    **transcript,
+                ),
             ]
 
         text = reply.answer.text
@@ -365,6 +466,7 @@ class ResponsiveAgent(Agent):
                 text = read_back + " " + text
 
         return [
+            *recorded,
             event.caused(
                 EventType.REPLY_SENT,
                 text=text,
@@ -375,7 +477,7 @@ class ResponsiveAgent(Agent):
                 responder=reply.answer.responder,
                 latency_ms=round(reply.latency_ms, 2),
                 **spoken,
-            )
+            ),
         ]
 
 
@@ -387,4 +489,8 @@ def get_responder(name: str = "template") -> Responder:
         from collection.llm.responder import LLMResponder
 
         return LLMResponder()
-    raise ValueError(f"Unknown responder: {name!r}. Available: template, llm")
+    if name == "agent":
+        from collection.llm.responder import ToolResponder
+
+        return ToolResponder()
+    raise ValueError(f"Unknown responder: {name!r}. Available: template, llm, agent")

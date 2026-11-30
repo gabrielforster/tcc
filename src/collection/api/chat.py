@@ -10,6 +10,7 @@ from threading import Lock
 from fastapi import APIRouter, HTTPException, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
 
+from collection.agents.account import DemoAccountBook
 from collection.agents.responsive import Responder, get_responder
 from collection.api.schemas import (
     AudioMessageResponse,
@@ -91,7 +92,7 @@ def _http_error(error: Exception) -> HTTPException:
 
 def default_responder() -> Responder:
     if llm_configured():
-        return get_responder("llm")
+        return get_responder("agent")
     return get_responder("template")
 
 
@@ -168,7 +169,10 @@ class ChatService:
             index = VectorIndex()
             index.add_documents(load_customer_facing(settings.dir_knowledge)).build()
             return ChatChannel(
-                retriever=index, responder=default_responder(), transcriber=default_transcriber()
+                retriever=index,
+                responder=default_responder(),
+                transcriber=default_transcriber(),
+                accounts=DemoAccountBook(),
             )
 
         tenant = resolve_tenant(tenant_key.strip())
@@ -178,6 +182,7 @@ class ChatService:
             retriever=PgVectorRetriever(scope),
             responder=default_responder(),
             transcriber=default_transcriber(),
+            accounts=DemoAccountBook(),
             store=store,
             delivery=ConversationDeliveries(DatabaseDeliveryLog(scope), store),
         )

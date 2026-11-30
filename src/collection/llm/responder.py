@@ -1,14 +1,23 @@
-"""LLM responder: no passages, no call; refusals escalate; failures fall back to the template."""
+"""LLM responders.
+
+`LLMResponder`: no passages, no call; refusals escalate; failures fall back to the template.
+`ToolResponder`: the same, but the model may call the account tools before it answers.
+"""
+
+import re
 
 from collection.agents.conversation import Conversation
 from collection.agents.intent import Intent
 from collection.agents.responsive import Answer, Responder, TemplateResponder
-from collection.llm.client import LLMClient, LLMError, get_client
+from collection.agents.tools import Toolbox
+from collection.llm.client import LLMClient, LLMError, Message, get_client
 from collection.llm.prompt import (
+    AGENT_SYSTEM_PROMPT,
     HANDOVER,
     REFUSAL,
     SPOKEN_INSTRUCTION,
     SYSTEM_PROMPT,
+    build_agent_prompt,
     build_user_prompt,
 )
 from collection.rag.index import Retrieved
@@ -106,3 +115,117 @@ class LLMResponder(Responder):
         cited = [name for name in citations_in(text) if name in sources]
         # No Fonte line: credit the passages it was given.
         return cited or list(dict.fromkeys(sources))
+
+
+# Tool rounds per message; a model still calling tools after this is looping.
+MAX_TOOL_ROUNDS = 6
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+
+
+def _trim_to(text: str, max_words: int) -> str:
+    kept: list[str] = []
+    for sentence in _SENTENCE_END.split(text):
+        if spoken_words(" ".join([*kept, sentence])) > max_words:
+            break
+        kept.append(sentence)
+    return " ".join(kept)
+
+
+class ToolResponder(LLMResponder):
+    name = "agent"
+    uses_tools = True
+
+    def __init__(
+        self,
+        client: LLMClient | None = None,
+        fallback: Responder | None = None,
+        system_prompt: str = AGENT_SYSTEM_PROMPT,
+    ) -> None:
+        super().__init__(client=client, fallback=fallback, system_prompt=system_prompt)
+
+    def respond(
+        self,
+        message: str,
+        intent: Intent,
+        passages: list[Retrieved],
+        history: Conversation | None = None,
+        *,
+        max_words: int | None = None,
+    ) -> Answer:
+        return self.respond_with_tools(
+            message, intent, passages, history, Toolbox(account=None), max_words=max_words
+        )
+
+    def respond_with_tools(
+        self,
+        message: str,
+        intent: Intent,
+        passages: list[Retrieved],
+        history: Conversation | None,
+        toolbox: Toolbox,
+        *,
+        max_words: int | None = None,
+    ) -> Answer:
+        system = self.system_prompt
+        if max_words is not None:
+            system += SPOKEN_INSTRUCTION.format(max_words=max_words)
+        today = toolbox.today.strftime("%d/%m/%Y")
+        messages: list[Message] = [
+            {"role": "user", "content": build_agent_prompt(message, passages, history, today)}
+        ]
+        about = describe_responder(self)
+        text = ""
+        with span("llm.agent", **about) as current:
+            for _ in range(MAX_TOOL_ROUNDS):
+                try:
+                    turn = self.client.converse(system, messages, list(toolbox.tools))
+                except LLMError as error:
+                    self.failures.append(str(error))
+                    current.set_attribute("error.type", type(error.__cause__ or error).__name__)
+                    return self._fall_back(
+                        message, intent, passages, history, max_words, "fallback"
+                    )
+                LLM_TOKENS.add(turn.input_tokens, {**about, "gen_ai.token.type": "input"})
+                LLM_TOKENS.add(turn.output_tokens, {**about, "gen_ai.token.type": "output"})
+                if not turn.tool_calls:
+                    text = turn.text.strip()
+                    break
+                messages.append(
+                    {"role": "assistant", "text": turn.text, "tool_calls": turn.tool_calls}
+                )
+                messages.append(
+                    {
+                        "role": "tool",
+                        "results": [
+                            (call.id, toolbox.call(call.name, call.arguments))
+                            for call in turn.tool_calls
+                        ],
+                    }
+                )
+            # Names only: arguments and results carry customer data.
+            current.set_attributes({"tool.calls": ",".join(toolbox.calls) or "none"})
+
+        if toolbox.escalated() is not None:
+            return Answer(text=HANDOVER, citations=[], grounded=False, responder=self.name)
+        if not text or _is_refusal(text):
+            return Answer(text=HANDOVER, citations=[], grounded=False, responder=self.name)
+
+        citations = self._citations(text, passages) if passages else []
+        if max_words is not None:
+            from collection.llm.faithfulness import without_citations
+
+            text = without_citations(text)
+            if spoken_words(text) > max_words:
+                text = _trim_to(text, max_words) or text
+        else:
+            text = _strip_unused_source(text, passages)
+        return Answer(text=text, citations=citations, grounded=True, responder=self.name)
+
+
+def _strip_unused_source(text: str, passages: list[Retrieved]) -> str:
+    # A `Fonte:` line naming nothing that was retrieved would mislead the customer.
+    if passages:
+        return text
+    return "\n".join(
+        line for line in text.splitlines() if not line.strip().lower().startswith("fonte:")
+    ).strip()

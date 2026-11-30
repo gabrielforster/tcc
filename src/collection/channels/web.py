@@ -5,6 +5,7 @@ from pathlib import Path
 from threading import Lock
 from typing import Protocol
 
+from collection.agents.account import AccountBook
 from collection.agents.base import Agent
 from collection.agents.conversation import Conversation
 from collection.agents.events import Event, EventType
@@ -101,6 +102,7 @@ class ChatChannel:
         delivery: DeliveryLog | None = None,
         opted_out: set[str] | None = None,
         transcriber: Transcriber | None = None,
+        accounts: AccountBook | None = None,
     ) -> None:
         self.retriever = retriever
         # Not `or`: an empty store is falsy (it has __len__).
@@ -114,7 +116,9 @@ class ChatChannel:
         self.audit: list[Event] = []
         self._awaiting_reply: dict[str, list[str]] = {}
         # Shared across sessions: it counts consecutive unclear messages per customer.
-        self.agent = ResponsiveAgent(index=retriever, responder=responder, transcriber=transcriber)
+        self.agent = ResponsiveAgent(
+            index=retriever, responder=responder, transcriber=transcriber, accounts=accounts
+        )
 
     def deliver(self, customer_id: str, text: str, **meta: object) -> str:
         # Owned by the customer until `open()` re-owns it to a session.
