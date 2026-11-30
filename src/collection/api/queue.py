@@ -69,6 +69,18 @@ def demo_book(as_of: date) -> tuple[pd.DataFrame, pd.DataFrame]:
     return open_book.reset_index(drop=True), features.reset_index(drop=True)
 
 
+@lru_cache(maxsize=2)
+def upcoming_book(as_of: date) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The demo's open invoices not yet due: the ones the default model ranks by risk."""
+    tables = demo_tables(as_of)
+    invoices = tables["invoices"]
+    not_due = pd.to_datetime(invoices["due_date"]) > pd.Timestamp(as_of)
+    upcoming = invoices[(invoices["status"] == "open") & not_due]
+    features = build_features("default", tables, labelled=False)
+    features = features[features["invoice_id"].isin(upcoming["invoice_id"])]
+    return upcoming.reset_index(drop=True), features.reset_index(drop=True)
+
+
 def create_queue_router(registry: "ModelRegistry") -> APIRouter:
     router = APIRouter()
 

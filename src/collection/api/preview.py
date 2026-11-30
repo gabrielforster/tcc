@@ -1,4 +1,4 @@
-"""One receivable, typed in by a visitor, scored and shown stage by stage.
+"""One receivable, typed in by a visitor, scored and shown stage by stage, by either model.
 
 The features come from `build_features`, the function training uses, run over a tiny
 dataset assembled from the form: one customer, the receivable, and the past invoices,
@@ -8,7 +8,11 @@ page show a feature vector the model was never trained on.
 Every stage the published pipeline runs is returned, so the page can show it: the feature
 row, the encoded vector the preprocessor feeds the model, the probability against the
 tuned threshold, what each feature contributed, and where the receivable would sit in the
-demo contact queue.
+demo book.
+
+Both models take the same feature columns; what differs is the reference date the history is
+counted up to (the due date for propensity, the issue date for default, which is scored before
+the invoice falls due) and the book it is compared with.
 """
 
 import logging
@@ -20,7 +24,7 @@ import pandas as pd
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, model_validator
 
-from collection.api.queue import TASK, demo_book
+from collection.api.queue import TASK, demo_book, upcoming_book
 from collection.api.ranking import PASSTHROUGH, InvalidBatch, rank
 from collection.data.sources.synthetic import CONTACT_COST, STATES
 from collection.features.build import build_features
@@ -37,6 +41,8 @@ MAX_PAST_INVOICES = 24
 #: How far apart the past invoices are placed. The form asks for what happened on each
 #: one, not when; a monthly cadence is what the synthetic book uses.
 CADENCE_DAYS = 30
+
+Task = Literal["propensity", "default"]
 
 # What each feature is, in the words the page shows. `derived` says how it was computed
 # from the form, for the features the visitor does not type directly.
@@ -73,6 +79,15 @@ FEATURE_INFO: dict[str, tuple[str, str, str | None]] = {
     "hist_contact_cost": ("Custo dos contatos (R$)", "histórico", "contatos × custo do canal"),
     "hist_agreement_count": ("Acordos anteriores", "histórico", "contagem"),
     "hist_broken_agreements": ("Acordos quebrados", "histórico", "contagem"),
+}
+
+# The default model counts history up to the issue date, so these derivations read differently.
+DERIVED_BY_TASK: dict[str, dict[str, str]] = {
+    "default": {
+        "months_since_signup": "emissão − cadastro",
+        "hist_days_since_prev_invoice": "entre emissões",
+        "hist_contact_count": "contagem antes da emissão",
+    },
 }
 
 
@@ -124,6 +139,7 @@ class PreviewHistory(BaseModel):
 
 
 class PreviewRequest(BaseModel):
+    task: Task = TASK
     customer: PreviewCustomer = Field(default_factory=PreviewCustomer)
     invoice: PreviewInvoice
     history: PreviewHistory = Field(default_factory=PreviewHistory)
@@ -185,9 +201,11 @@ def preview_tables(request: PreviewRequest) -> dict[str, pd.DataFrame]:
     )
     invoices = pd.DataFrame(rows)
 
-    # Contacts and agreements are placed before the due date, where the features look.
+    # Contacts and agreements are placed before the reference date, where the features look:
+    # the due date for propensity, the issue date for default.
+    reference = inv.issue_date if request.task == "default" else inv.due_date
     start = inv.issue_date - timedelta(days=CADENCE_DAYS * max(n, 1))
-    span_days = max((inv.due_date - start).days - 1, 1)
+    span_days = max((reference - start).days - 1, 1)
 
     def spread(count: int) -> list[pd.Timestamp]:
         return [
@@ -261,7 +279,7 @@ def preview_tables(request: PreviewRequest) -> dict[str, pd.DataFrame]:
 
 
 def preview_features(request: PreviewRequest) -> pd.DataFrame:
-    features = build_features(TASK, preview_tables(request), labelled=False)
+    features = build_features(request.task, preview_tables(request), labelled=False)
     return features[features["invoice_id"] == INVOICE_ID].reset_index(drop=True)
 
 
@@ -398,18 +416,20 @@ def _scale(contributions: dict | None, probability: float) -> None:
     contributions["base"] = round(contributions["base"], 4)
 
 
-def explain_row(bundle: dict[str, Any], row: pd.DataFrame) -> dict[str, Any]:
+def explain_row(bundle: dict[str, Any], row: pd.DataFrame, task: Task = TASK) -> dict[str, Any]:
     """Every stage the published pipeline runs on one feature row (a one-row frame)."""
     row = row.reset_index(drop=True)
     wanted = dict.fromkeys((*PASSTHROUGH, *bundle["features"]))
     columns = [c for c in wanted if c in row.columns]
-    ranked = rank(bundle, row[columns], TASK)
+    ranked = rank(bundle, row[columns], task)
+    derived_here = DERIVED_BY_TASK.get(task, {})
     probability = ranked.results[0].probability
 
     model_features = [c for c in bundle["features"] if c not in NON_FEATURES]
     feature_rows = []
     for name in model_features:
         label, group, derived = FEATURE_INFO.get(name, (name, "outro", None))
+        derived = derived_here.get(name, derived)
         feature_rows.append(
             {
                 "name": name,
@@ -426,7 +446,7 @@ def explain_row(bundle: dict[str, Any], row: pd.DataFrame) -> dict[str, Any]:
         _scale(contributions, probability)
 
     return {
-        "task": TASK,
+        "task": task,
         "model": ranked.model,
         "threshold": ranked.threshold,
         "probability": probability,
@@ -441,23 +461,28 @@ def explain_row(bundle: dict[str, Any], row: pd.DataFrame) -> dict[str, Any]:
     }
 
 
-def book_ranking(bundle: dict[str, Any], as_of: date | None = None) -> list:
-    """Today's demo book ranked by `bundle`: the same results `/queue` shows."""
-    _, book = demo_book(as_of or date.today())
+def book_ranking(bundle: dict[str, Any], as_of: date | None = None, task: Task = TASK) -> list:
+    """Today's demo book ranked by `bundle`. For propensity, the overdue invoices `/queue`
+    shows; for default, the open invoices not yet due."""
+    load = upcoming_book if task == "default" else demo_book
+    _, book = load(as_of or date.today())
     wanted = dict.fromkeys((*PASSTHROUGH, *bundle["features"]))
     columns = [c for c in wanted if c in book.columns]
-    return rank(bundle, book[columns], TASK).results
+    return rank(bundle, book[columns], task).results
 
 
-def book_scores(bundle: dict[str, Any], as_of: date | None = None) -> dict[str, float]:
+def book_scores(
+    bundle: dict[str, Any], as_of: date | None = None, task: Task = TASK
+) -> dict[str, float]:
     """Today's demo book scored by `bundle`, by invoice id."""
-    return {r.invoice_id: r.probability for r in book_ranking(bundle, as_of)}
+    return {r.invoice_id: r.probability for r in book_ranking(bundle, as_of, task)}
 
 
 def preview(bundle: dict[str, Any], request: PreviewRequest) -> dict[str, Any]:
-    result = explain_row(bundle, preview_features(request))
-    # Where it would land among today's demo book, ranked by the same model.
-    scores = list(book_scores(bundle).values())
+    result = explain_row(bundle, preview_features(request), request.task)
+    # Where it would land among today's book, ranked by the same model: the highest
+    # probability comes first, which is the likeliest payer or the likeliest default.
+    scores = list(book_scores(bundle, task=request.task).values())
     position = 1 + sum(score > result["probability"] for score in scores)
     result["queue"] = {"position": position, "total": len(scores) + 1}
     result["counts"]["past_invoices"] = len(request.history.invoices)
@@ -470,7 +495,7 @@ def create_preview_router(registry: "ModelRegistry") -> APIRouter:
     @router.post("/preview")
     def preview_endpoint(request: PreviewRequest) -> dict[str, Any]:
         """Score one receivable described in the form and return every stage of the model."""
-        bundle = registry.get(TASK)
+        bundle = registry.get(request.task)
         try:
             return preview(bundle, request)
         except InvalidBatch as error:

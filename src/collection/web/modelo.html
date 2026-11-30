@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Como o modelo decide · Cobrança assistida</title>
+<title>{{title}} · Cobrança assistida</title>
 <style>
 {{site_css}}
 
@@ -342,6 +342,41 @@ section.stage > h2 .tag-n {
   right: 50%;
   background: var(--danger);
 }
+/* For the default model a positive push is towards risk, so the colours swap. */
+body[data-task="default"] .gauge .track {
+  background: linear-gradient(90deg, var(--ok-bg), var(--danger-bg));
+}
+body[data-task="default"] .dbar i.up {
+  background: var(--danger);
+}
+body[data-task="default"] .dbar i.down {
+  background: var(--ok);
+}
+.switch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 14px;
+  padding: 3px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper-raised);
+}
+.switch a {
+  padding: 6px 12px;
+  border-radius: calc(var(--radius) - 2px);
+  color: var(--ink-soft);
+  text-decoration: none;
+  font-size: 0.92rem;
+}
+.switch a:hover {
+  color: var(--ink);
+}
+.switch a[aria-current="page"] {
+  background: var(--teal);
+  color: var(--paper);
+  font-weight: 600;
+}
 .legend {
   display: flex;
   justify-content: space-between;
@@ -509,19 +544,18 @@ section.stage > h2 .tag-n {
 }
 </style>
 </head>
-<body>
+<body data-task="{{task}}">
 <a class="skip" href="#conteudo">Pular para o conteúdo</a>
 {{banner}}
 {{masthead}}
 <main id="conteudo" class="page wide">
   <a class="back" href="/">← Demonstrações</a>
-  <h1>Como o modelo decide</h1>
-  <p class="lead">
-    Descreva uma fatura e o histórico do cliente. O modelo de propensão a pagamento publicado
-    calcula a chance de a fatura ser paga em até 30 dias depois do vencimento, e a página mostra
-    cada etapa por dentro: as features que o treino usa, o vetor que o modelo recebe, a
-    probabilidade contra o limiar e o que pesou para cada lado.
-  </p>
+  <h1>{{title}}</h1>
+  <nav class="switch" aria-label="Modelo">
+    <a href="/app/modelo" {{current_propensity}}>Propensão a pagar</a>
+    <a href="/app/modelo/inadimplencia" {{current_default}}>Risco de inadimplência</a>
+  </nav>
+  <p class="lead">{{lead}}</p>
 
   <ol class="flow" id="fluxo" aria-label="Etapas do modelo">
     <li><a href="#e-entrada"><span class="n">Entrada</span><span class="v" id="s1">—</span><span class="s">campos do formulário</span></a></li>
@@ -529,7 +563,7 @@ section.stage > h2 .tag-n {
     <li><a href="#e-codificacao"><span class="n">Codificação</span><span class="v" id="s3">—</span><span class="s">escala e one-hot</span></a></li>
     <li><a href="#e-resultado"><span class="n">Modelo</span><span class="v" id="s4">—</span><span class="s" id="s4s">probabilidade</span></a></li>
     <li><a href="#e-resultado"><span class="n">Limiar</span><span class="v" id="s5">—</span><span class="s" id="s5s">decisão</span></a></li>
-    <li><a href="#e-resultado"><span class="n">Fila</span><span class="v" id="s6">—</span><span class="s">entre as faturas de hoje</span></a></li>
+    <li><a href="#e-resultado"><span class="n">Fila</span><span class="v" id="s6">—</span><span class="s">{{book}}</span></a></li>
   </ol>
   <p class="flow-note">Cada caixa é uma etapa real do pipeline publicado. Clique para ver os detalhes.</p>
 
@@ -606,7 +640,7 @@ section.stage > h2 .tag-n {
           <div class="result">
             <div>
               <div class="big" id="r-prob">—</div>
-              <div class="muted" style="font-size:0.9rem">chance de pagar em 30 dias</div>
+              <div class="muted" style="font-size:0.9rem">{{outcome}}</div>
               <span class="verdict" id="r-decisao"></span>
             </div>
             <div>
@@ -626,7 +660,7 @@ section.stage > h2 .tag-n {
           <h2 id="h-porque">O que pesou</h2>
           <p class="explain" id="c-explica"></p>
           <table class="contrib"><tbody id="contribs"></tbody></table>
-          <div class="legend" aria-hidden="true"><span>← contra pagar</span><span>a favor de pagar →</span></div>
+          <div class="legend" aria-hidden="true"><span>{{legend_down}}</span><span>{{legend_up}}</span></div>
         </section>
 
         <section class="stage" id="e-features" aria-labelledby="h-features">
@@ -672,6 +706,34 @@ section.stage > h2 .tag-n {
 <script>
 const $ = (id) => document.getElementById(id);
 const form = $("form");
+const TASK = document.body.dataset.task;
+// What the decision and the ranking mean for each model: for default, above the threshold
+// is the bad outcome, and the first in the book is the riskiest.
+const COPY = {
+  propensity: {
+    yes: "Deve pagar",
+    no: "Risco",
+    verdictYes: ["yes", "Deve pagar · acima do limiar"],
+    verdictNo: ["no", "Risco · abaixo do limiar"],
+    book: (p, t) =>
+      `Na fila de contato de hoje, esta fatura ficaria em ${p}º lugar ` +
+      `entre ${t}: quem tem mais chance de pagar vem primeiro.`,
+    push: "para pagar (verde) ou para não pagar (vermelho)",
+    missing: "Esta página aparece assim que um modelo de propensão for publicado (collection train).",
+  },
+  default: {
+    yes: "Alto risco",
+    no: "Baixo risco",
+    verdictYes: ["no", "Alto risco · acima do limiar"],
+    verdictNo: ["yes", "Baixo risco · abaixo do limiar"],
+    book: (p, t) =>
+      `Entre as faturas em aberto que ainda vão vencer, esta ficaria em ${p}º lugar ` +
+      `de ${t} no risco: a mais provável de virar inadimplência vem primeiro.`,
+    push: "para a inadimplência (vermelho) ou para o pagamento (verde)",
+    missing:
+      "Esta página aparece assim que um modelo de inadimplência for publicado (collection train).",
+  },
+}[TASK] || null;
 const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const pct = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 1 });
 const num = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
@@ -864,6 +926,7 @@ function payload() {
   }));
 
   return {
+    task: TASK,
     customer: {
       credit_limit: Number(form.credit_limit.value),
       customer_since: form.customer_since.value,
@@ -926,15 +989,16 @@ function render(data, request) {
   $("s3").textContent = data.counts.encoded ? `${data.counts.encoded} números` : "—";
   $("s4").textContent = pct.format(data.probability);
   $("s4s").textContent = data.model;
-  $("s5").textContent = data.decision ? "Deve pagar" : "Risco";
+  $("s5").textContent = data.decision ? COPY.yes : COPY.no;
   $("s5s").textContent =
     `${pct.format(data.probability)} ${comparison} ${pct.format(data.threshold)}`;
   $("s6").textContent = `${data.queue.position}º de ${data.queue.total}`;
 
   $("r-prob").textContent = pct.format(data.probability);
   const verdict = $("r-decisao");
-  verdict.className = "verdict " + (data.decision ? "yes" : "no");
-  verdict.textContent = data.decision ? "Deve pagar · acima do limiar" : "Risco · abaixo do limiar";
+  const [tone, words] = data.decision ? COPY.verdictYes : COPY.verdictNo;
+  verdict.className = "verdict " + tone;
+  verdict.textContent = words;
 
   place("g-prob", data.probability);
   place("g-prob-l", data.probability);
@@ -950,12 +1014,11 @@ function render(data, request) {
     place("g-base", base);
     place("g-base-l", base);
     $("g-base-l").textContent =
-      Math.abs(base - data.threshold) < 0.08 ? "" : `média ${pct.format(base)}`;
+      // Both labels sit under the track; drop the average's when they would overlap.
+      Math.abs(base - data.threshold) < 0.18 ? "" : `média ${pct.format(base)}`;
   }
 
-  $("r-fila").textContent =
-    `Na fila de contato de hoje, esta fatura ficaria em ${data.queue.position}º lugar ` +
-    `entre ${data.queue.total}: quem tem mais chance de pagar vem primeiro.`;
+  $("r-fila").textContent = COPY.book(data.queue.position, data.queue.total);
   $("r-explica").textContent =
     `O limiar de ${pct.format(data.threshold)} foi ajustado no treino para equilibrar ` +
     `precisão e revocação; não é 50%. O modelo publicado é ${data.model}.`;
@@ -1021,8 +1084,8 @@ function renderContrib(data) {
     : "";
   const unit = c.unit === "log-odds" ? ", em log-odds" : "";
   $("c-explica").textContent =
-    `${start}cada barra mostra quanto uma feature empurrou esta fatura para pagar (verde) ` +
-    `ou para não pagar (vermelho). Método: ${c.method}. ` +
+    `${start}cada barra mostra quanto uma feature empurrou esta fatura ${COPY.push}. ` +
+    `Método: ${c.method}. ` +
     `As barras somam a diferença entre a média e o resultado${unit}.`;
 }
 
@@ -1182,7 +1245,7 @@ async function run() {
   if (response.status === 404) {
     show(
       "",
-      "Esta página aparece assim que um modelo de propensão for publicado (collection train).",
+      COPY.missing,
       "Nenhum modelo treinado ainda.",
     );
   } else if (response.status === 422) {
