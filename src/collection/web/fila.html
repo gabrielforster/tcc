@@ -338,12 +338,80 @@ dialog.item::backdrop {
   gap: 10px;
   margin-top: 20px;
 }
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+}
+.toolbar .hint {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--ink-soft);
+}
+.tag.new {
+  background: var(--info-bg);
+  color: var(--teal);
+  margin-left: 6px;
+}
+.add-form fieldset {
+  border: 0;
+  margin: 0 0 18px;
+  padding: 0;
+}
+.add-form legend {
+  font-weight: 600;
+  margin-bottom: 8px;
+  padding: 0;
+}
+.add-form .grid2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px 12px;
+}
+.add-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.88rem;
+  color: var(--ink-soft);
+}
+.add-form label.check {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  color: var(--ink);
+}
+.add-form input,
+.add-form select {
+  font: inherit;
+  font-size: 0.95rem;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 7px 9px;
+  min-height: 38px;
+  width: 100%;
+  min-width: 0;
+}
+.add-form input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+}
 @media (max-width: 640px) {
   .cols {
     grid-template-columns: 1fr;
   }
   .wbar {
     grid-template-columns: 9em 1fr;
+  }
+  .add-form .grid2 {
+    grid-template-columns: 1fr;
   }
   tbody tr:hover td {
     background: none;
@@ -377,6 +445,10 @@ dialog.item::backdrop {
       <li><span class="k">Acima do limiar</span><span class="v" id="f-acima"></span></li>
       <li><span class="k">Data de referência</span><span class="v" id="f-data"></span></li>
     </ul>
+    <div class="toolbar">
+      <p class="hint" id="novos-hint">Inclua um contato para ver em que posição o modelo o colocaria.</p>
+      <button class="button primary" type="button" id="adicionar">+ Adicionar contato</button>
+    </div>
     <div class="table-wrap">
       <table>
         <caption>Identificadores são pseudônimos, como na base anonimizada.</caption>
@@ -409,6 +481,63 @@ dialog.item::backdrop {
       <button class="close" type="button" id="item-fechar" aria-label="Fechar">×</button>
     </div>
     <div class="item-body" id="item-corpo"><p class="notice"><span class="spinner" aria-hidden="true"></span> Carregando…</p></div>
+  </dialog>
+
+  <dialog class="item" id="novo" aria-labelledby="novo-titulo">
+    <form class="add-form" id="novo-form" novalidate>
+      <div class="item-head">
+        <div>
+          <h2 id="novo-titulo">Novo contato na fila</h2>
+          <div class="sub">O modelo pontua a fatura e ela entra na posição que a chance de pagar lhe dá.</div>
+        </div>
+        <button class="close" type="button" id="novo-fechar" aria-label="Fechar">×</button>
+      </div>
+      <div class="item-body">
+        <fieldset>
+          <legend>Fatura</legend>
+          <div class="grid2">
+            <label>Valor (R$)<input name="amount" type="number" min="1" step="0.01" required></label>
+            <label>Forma de pagamento
+              <select name="payment_method">
+                <option value="boleto">Boleto</option><option value="pix">Pix</option>
+                <option value="card">Cartão</option><option value="transfer">Transferência</option>
+              </select></label>
+            <label>Emissão<input name="issue_date" type="date" required></label>
+            <label>Vencimento<input name="due_date" type="date" required></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Cliente</legend>
+          <div class="grid2">
+            <label>Limite de crédito (R$)<input name="credit_limit" type="number" min="1" step="100" required></label>
+            <label>Cliente desde<input name="customer_since" type="month" required></label>
+            <label>Segmento
+              <select name="segment"><option value="retail">Varejo</option><option value="wholesale">Atacado</option><option value="services">Serviços</option></select></label>
+            <label>Porte
+              <select name="size_tier"><option value="small">Pequeno</option><option value="medium">Médio</option><option value="large">Grande</option></select></label>
+            <label>UF
+              <select name="state"><option>SC</option><option>PR</option><option>RS</option><option>SP</option><option>MG</option></select></label>
+            <label>Canal preferido
+              <select name="preferred_channel"><option value="whatsapp">WhatsApp</option><option value="phone">Telefone</option><option value="email">E-mail</option><option value="sms">SMS</option></select></label>
+          </div>
+          <label class="check"><input name="opt_out" type="checkbox"> Pediu para não ser contatado</label>
+        </fieldset>
+        <fieldset>
+          <legend>Contatos e acordos anteriores</legend>
+          <div class="grid2">
+            <label>Contatos de cobrança<input name="contacts" type="number" min="0" max="200" step="1" value="0"></label>
+            <label>Respondidos<input name="replies" type="number" min="0" max="200" step="1" value="0"></label>
+            <label>Acordos de parcelamento<input name="agreements" type="number" min="0" max="20" step="1" value="0"></label>
+            <label>Acordos quebrados<input name="broken_agreements" type="number" min="0" max="20" step="1" value="0"></label>
+          </div>
+        </fieldset>
+        <div id="novo-estado" role="status" aria-live="polite"></div>
+        <div class="actions">
+          <button class="button primary" type="submit" id="novo-enviar">Incluir na fila</button>
+          <button class="button secondary" type="button" id="novo-cancelar">Cancelar</button>
+        </div>
+      </div>
+    </form>
   </dialog>
 </main>
 <script>
@@ -443,24 +572,67 @@ function cell(row, label, text, className) {
   return td;
 }
 
+// Contacts the visitor adds live only in this tab: the demo book is shared by everyone.
+const ADDED_KEY = "fila:adicionados";
+let book = null;
+let entries = [];
+
+function loadAdded() {
+  try {
+    return JSON.parse(sessionStorage.getItem(ADDED_KEY)) || [];
+  } catch {
+    return [];
+  }
+}
+
+function saveAdded(list) {
+  try {
+    sessionStorage.setItem(ADDED_KEY, JSON.stringify(list));
+  } catch {
+    // Storage blocked: the contact stays until the page reloads.
+  }
+}
+
+let added = loadAdded();
+
 function render(data) {
+  book = data;
+  // A model republished since the contact was added would rank it with a stale score.
+  added = added.filter((item) => item.model === data.model);
+  saveAdded(added);
+  draw();
+}
+
+function draw() {
+  const data = book;
+  entries = [...data.entries.map((e) => ({ ...e })), ...added.map((a) => ({ ...a.entry }))]
+    .sort((a, b) => b.probability - a.probability)
+    .map((entry, index) => ({ ...entry, priority: index + 1 }));
+
   $("f-modelo").textContent = data.model;
   $("f-limiar").textContent = pct.format(data.threshold);
-  $("f-total").textContent = data.scored;
-  $("f-acima").textContent = data.entries.filter((e) => e.decision).length;
+  $("f-total").textContent = entries.length;
+  $("f-acima").textContent = entries.filter((e) => e.decision).length;
   $("f-data").textContent = new Date(data.as_of + "T12:00:00").toLocaleDateString("pt-BR");
+  $("novos-hint").textContent = added.length
+    ? `${added.length} contato(s) incluído(s) por você, guardado(s) só nesta aba.`
+    : "Inclua um contato para ver em que posição o modelo o colocaria.";
 
   const body = $("linhas");
   body.replaceChildren();
 
-  for (const entry of data.entries) {
+  for (const entry of entries) {
     const tr = document.createElement("tr");
 
     const pos = document.createElement("span");
     pos.className = "pos";
     pos.textContent = entry.priority + "º";
     cell(tr, "Posição", pos);
-    cell(tr, "Fatura", short(entry.invoice_id), "id").title = entry.invoice_id;
+    const invoiceCell = cell(tr, "Fatura", short(entry.invoice_id), "id");
+    invoiceCell.title = entry.invoice_id;
+    if (entry.added) {
+      invoiceCell.append(el("span", { className: "tag new", textContent: "Novo" }));
+    }
     cell(tr, "Cliente", short(entry.customer_id), "id").title = entry.customer_id;
     cell(tr, "Valor", brl.format(entry.amount), "num");
     cell(tr, "Dias em atraso", String(entry.days_late), "num");
@@ -503,7 +675,7 @@ function render(data) {
 
   // A link to /app/fila#<invoice id> opens that item's details.
   const linked = decodeURIComponent(location.hash.slice(1));
-  if (linked && data.entries.some((e) => e.invoice_id === linked)) openItem(linked);
+  if (linked && !$("item").open && entries.some((e) => e.invoice_id === linked)) openItem(linked);
 }
 
 async function load() {
@@ -689,6 +861,25 @@ function renderItem(d) {
     }
   }
 
+  if (d.added) {
+    const remove = el("button", {
+      type: "button",
+      className: "button secondary",
+      textContent: "Remover da fila",
+    });
+    remove.onclick = () => removeAdded(d.invoice.invoice_id);
+    body.append(
+      el("p", {
+        className: "notice",
+        textContent:
+          "Contato incluído por você, pontuado pelo mesmo modelo da fila. Chat e chamada " +
+          "funcionam só com as faturas da base de demonstração.",
+      }),
+      el("div", { className: "actions" }, remove),
+    );
+    return;
+  }
+
   body.append(el("h3", { textContent: "Contato do agente proativo" }));
   if (d.contact.text && d.contact.sendable) {
     body.append(el("p", { className: "bubble", textContent: d.contact.text }));
@@ -735,6 +926,13 @@ async function openItem(invoiceId) {
   if (!dialog.open) dialog.showModal();
   history.replaceState(null, "", "#" + encodeURIComponent(invoiceId));
 
+  const own = added.find((a) => a.entry.invoice_id === invoiceId);
+  if (own) {
+    const entry = entries.find((e) => e.invoice_id === invoiceId);
+    renderItem({ ...own.detail, priority: entry.priority, added: true });
+    return;
+  }
+
   try {
     const response = await fetch("/queue/" + encodeURIComponent(invoiceId), {
       headers: { Accept: "application/json" },
@@ -756,6 +954,144 @@ $("item-fechar").onclick = () => $("item").close();
 $("item").addEventListener("click", (event) => {
   if (event.target === $("item")) $("item").close();
 });
+
+const form = $("novo-form");
+
+function isoDay(d) {
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
+function resetForm() {
+  form.reset();
+  const due = new Date();
+  due.setDate(due.getDate() - 10);
+  const issue = new Date(due);
+  issue.setDate(issue.getDate() - 30);
+  form.amount.value = "2500";
+  form.credit_limit.value = "15000";
+  form.customer_since.value = "2022-01";
+  form.due_date.value = isoDay(due);
+  form.issue_date.value = isoDay(issue);
+  $("novo-estado").replaceChildren();
+}
+
+function formError(message) {
+  $("novo-estado").replaceChildren(el("p", { className: "notice warn", textContent: message }));
+}
+
+function request() {
+  const int = (name) => parseInt(form[name].value, 10) || 0;
+  return {
+    customer: {
+      state: form.state.value,
+      segment: form.segment.value,
+      size_tier: form.size_tier.value,
+      preferred_channel: form.preferred_channel.value,
+      credit_limit: parseFloat(form.credit_limit.value),
+      opt_out: form.opt_out.checked,
+      customer_since: form.customer_since.value,
+    },
+    invoice: {
+      amount: parseFloat(form.amount.value),
+      issue_date: form.issue_date.value,
+      due_date: form.due_date.value,
+      payment_method: form.payment_method.value,
+    },
+    history: {
+      contacts: int("contacts"),
+      replies: int("replies"),
+      agreements: int("agreements"),
+      broken_agreements: int("broken_agreements"),
+    },
+  };
+}
+
+function daysLate(due) {
+  const today = new Date(isoDay(new Date()) + "T12:00:00");
+  return Math.max(0, Math.round((today - new Date(due + "T12:00:00")) / 86400000));
+}
+
+async function submitAdded(event) {
+  event.preventDefault();
+  const required = ["amount", "issue_date", "due_date", "credit_limit", "customer_since"];
+  if (required.some((name) => !form[name].value)) {
+    formError("Preencha valor, datas, limite de crédito e a data de cadastro.");
+    return;
+  }
+
+  const req = request();
+  const submit = $("novo-enviar");
+  submit.disabled = true;
+  $("novo-estado").replaceChildren(el("p", { className: "notice", textContent: "Pontuando…" }));
+
+  let response;
+  try {
+    response = await fetch("/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(req),
+    });
+  } catch {
+    submit.disabled = false;
+    formError("Sem conexão com o servidor. Tente de novo.");
+    return;
+  }
+  submit.disabled = false;
+
+  if (!response.ok) {
+    formError(
+      response.status === 422
+        ? "Confira os campos: o vencimento não pode ser antes da emissão, e respondidos e " +
+            "acordos quebrados não podem passar do total."
+        : "Não foi possível pontuar o contato agora. Tente de novo em instantes.",
+    );
+    return;
+  }
+
+  const scored = await response.json();
+  const id = "novo_" + Date.now().toString(36);
+  const invoice = { invoice_id: id, days_late: daysLate(req.invoice.due_date), ...req.invoice };
+  added.push({
+    model: scored.model,
+    entry: {
+      invoice_id: id,
+      customer_id: "novo",
+      amount: req.invoice.amount,
+      days_late: invoice.days_late,
+      probability: scored.probability,
+      decision: scored.decision,
+      added: true,
+    },
+    detail: {
+      invoice,
+      customer: { customer_id: "novo", ...req.customer },
+      probability: scored.probability,
+      threshold: scored.threshold,
+      decision: scored.decision,
+      features: scored.features,
+      contributions: scored.contributions,
+    },
+  });
+  saveAdded(added);
+  $("novo").close();
+  draw();
+  openItem(id);
+}
+
+function removeAdded(invoiceId) {
+  added = added.filter((a) => a.entry.invoice_id !== invoiceId);
+  saveAdded(added);
+  $("item").close();
+  draw();
+}
+
+form.addEventListener("submit", submitAdded);
+$("adicionar").onclick = () => {
+  resetForm();
+  $("novo").showModal();
+};
+$("novo-fechar").onclick = () => $("novo").close();
+$("novo-cancelar").onclick = () => $("novo").close();
 
 load();
 </script>

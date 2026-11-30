@@ -190,6 +190,13 @@ def test_the_queue_page_handles_every_state(acknowledged):
     assert "Tentar de novo" in page
 
 
+def test_the_queue_page_scores_an_added_contact_with_the_preview_model(acknowledged):
+    page = acknowledged.get("/app/fila").text
+    assert 'id="adicionar"' in page and "Incluir na fila" in page
+    assert 'fetch("/preview"' in page
+    assert "sessionStorage" in page, "added contacts stay in the visitor's tab, not the server"
+
+
 class _ByLateRateNamed(_ByLateRate):
     def predict_proba(self, x):
         positive = 1.0 - np.clip(x["hist_late_rate"].to_numpy(dtype=float), 0.0, 1.0)
