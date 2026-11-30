@@ -91,18 +91,22 @@
     'aria-hidden="true"><path d="M1 1l8 5-8 5V1z" fill="#fff"/></svg>';
   var PAUSE_ICON = '<svg width="10" height="12" viewBox="0 0 10 12" fill="none" ' +
     'aria-hidden="true"><path d="M1 1h3v10H1zM6 1h3v10H6z" fill="#fff"/></svg>';
+  var CHAT_ICON =
+    '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" ' +
+    'stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M4 5h16v11H9l-5 4z"/></svg>';
   var WAVE = [7, 14, 20, 11, 17, 22, 9, 15, 19, 12, 7, 16, 21, 10, 14, 8];
 
   var CSS = [
     ":host{all:initial}",
     "*{box-sizing:border-box;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}",
     ".launcher{position:fixed;right:20px;bottom:20px;width:56px;height:56px;border-radius:50%;",
-    "border:0;cursor:pointer;background:var(--accent);color:#fff;font-size:24px;line-height:1;",
-    "box-shadow:0 6px 24px rgba(0,0,0,.25);z-index:2147483000}",
+    "border:0;cursor:pointer;background:var(--accent);display:flex;align-items:center;",
+    "justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.2);z-index:2147483000}",
     ".panel{position:fixed;right:20px;bottom:88px;width:390px;max-width:calc(100vw - 32px);",
     "height:640px;max-height:calc(100vh - 120px);display:none;flex-direction:column;",
-    "background:#efede6;color:#16201c;border-radius:14px;overflow:hidden;z-index:2147483000;",
-    "box-shadow:0 12px 40px rgba(0,0,0,.28)}",
+    "background:#efede6;color:#16201c;border-radius:10px;overflow:hidden;z-index:2147483000;",
+    "box-shadow:0 8px 28px rgba(0,0,0,.2)}",
     ".panel.open{display:flex}",
     ".head{background:#16423a;color:#fff;padding:12px 16px;display:flex;align-items:center;",
     "gap:12px;flex:none}",
@@ -113,8 +117,6 @@
     ".head h2{margin:0;font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;",
     "text-overflow:ellipsis}",
     ".head p{margin:2px 0 0;font-size:12px;color:#a9cfc2}",
-    ".badge{background:#2e8f6e;font-size:10px;font-weight:600;letter-spacing:.6px;",
-    "padding:5px 8px;border-radius:6px;flex:none}",
     ".log{flex:1;overflow-y:auto;padding:16px 14px;display:flex;flex-direction:column;gap:10px}",
     ".chip{align-self:center;background:#dcd8cc;color:#4a4f49;font-size:11px;font-weight:600;",
     "letter-spacing:.5px;padding:5px 12px;border-radius:10px}",
@@ -185,11 +187,11 @@
   var wrap = document.createElement("div");
   wrap.style.setProperty("--accent", config.accent);
   wrap.innerHTML =
-    '<button class="launcher" type="button" aria-label="Abrir atendimento">&#128172;</button>' +
+    '<button class="launcher" type="button" aria-label="Abrir atendimento">' + CHAT_ICON + "</button>" +
     '<section class="panel" role="dialog" aria-label="' + escapeAttr(config.title) + '">' +
     '<div class="head"><div class="avatar" aria-hidden="true">' + escapeHtml(initials(config.title)) +
     '</div><div class="who"><h2>' + escapeHtml(config.title) + "</h2><p>" +
-    STRINGS.automated + '</p></div><div class="badge" aria-hidden="true">CHAT</div></div>' +
+    STRINGS.automated + '</p></div></div>' +
     '<div class="log" aria-live="polite"></div>' +
     '<div class="note" role="status" hidden></div>' +
     '<form><input type="text" autocomplete="off" placeholder="' +

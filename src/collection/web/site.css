@@ -1,29 +1,27 @@
 /* Shared by every public page, inlined by `collection.api.pages.render` so that each page
    is one self-contained response from whichever server serves it.
 
-   The identity borrows from the thing the system works on: a ledger. Ink-teal on warm
-   paper, a saffron rule where a ledger would underline a total, and numbers set in
-   tabular figures. System fonts only -- no font CDN, nothing loaded from a third party. */
+   Plain on purpose: one typeface, one accent, hairline borders, no shadows. The pages are
+   a project's documentation and three demos, and should read like it. System fonts only --
+   no font CDN, nothing loaded from a third party. */
 
 :root {
-  --paper: #f7f2e8;
-  --paper-raised: #fffdf8;
-  --ink: #17302e;
-  --ink-soft: #46605d;
-  --teal: #0f5c56;
-  --teal-strong: #0a4540;
-  --saffron: #e9b544;
-  --saffron-ink: #2b1f05;
-  --rule: #d9cfbc;
+  --paper: #fbfbf9;
+  --paper-raised: #ffffff;
+  --ink: #1c1c1a;
+  --ink-soft: #62625d;
+  --teal: #1f6f57;
+  --teal-strong: #17513f;
+  --rule: #e3e2dc;
+  --banner-bg: #fbf1cf;
+  --banner-ink: #4a3a0a;
   --danger: #a3271d;
-  --danger-bg: #fbe9e6;
-  --info-bg: #e5f0ee;
+  --danger-bg: #fbeeec;
+  --info-bg: #f1f1ed;
   --ok: #1c6b3a;
-  --ok-bg: #e4f2e8;
+  --ok-bg: #eaf4ed;
   --focus: #1b66d6;
-  --radius: 14px;
-  --shadow: 0 1px 0 rgba(23, 48, 46, 0.06), 0 8px 24px -12px rgba(23, 48, 46, 0.25);
-  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --radius: 6px;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   color-scheme: light;
@@ -31,20 +29,21 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #0f1a19;
-    --paper-raised: #152423;
-    --ink: #ecf1ee;
-    --ink-soft: #a9bbb7;
-    --teal: #5cc2b5;
-    --teal-strong: #8adbd0;
-    --rule: #2a3d3b;
+    --paper: #151514;
+    --paper-raised: #1c1c1b;
+    --ink: #ececea;
+    --ink-soft: #a3a39d;
+    --teal: #6cc4a6;
+    --teal-strong: #93d8c0;
+    --rule: #2e2e2b;
+    --banner-bg: #3a3214;
+    --banner-ink: #f3e3a8;
     --danger: #ff9f94;
-    --danger-bg: #3a1a17;
-    --info-bg: #17312e;
+    --danger-bg: #351c19;
+    --info-bg: #222220;
     --ok: #8fdcaa;
-    --ok-bg: #163322;
+    --ok-bg: #18291e;
     --focus: #7fb0ff;
-    --shadow: 0 1px 0 rgba(0, 0, 0, 0.3), 0 8px 24px -12px rgba(0, 0, 0, 0.6);
     color-scheme: dark;
   }
 }
@@ -68,109 +67,66 @@ a { color: var(--teal); text-underline-offset: 3px; }
 a:hover { color: var(--teal-strong); }
 
 :focus-visible {
-  outline: 3px solid var(--focus);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: 2px;
 }
 
 .skip {
   position: absolute;
   left: -9999px;
 }
-.skip:focus { left: 16px; top: 48px; z-index: 10; background: var(--paper-raised); padding: 8px 12px; }
+.skip:focus { left: 16px; top: 44px; z-index: 10; background: var(--paper-raised); padding: 8px 12px; }
 
 /* The permanent banner: on every page, never dismissible. */
 .banner {
   position: sticky;
   top: 0;
   z-index: 5;
-  background: var(--saffron);
-  color: var(--saffron-ink);
-  font-size: 0.9rem;
-  font-weight: 600;
+  background: var(--banner-bg);
+  color: var(--banner-ink);
+  font-size: 0.875rem;
   text-align: center;
-  padding: 8px 16px;
-  border-bottom: 2px solid rgba(43, 31, 5, 0.2);
+  padding: 6px 16px;
 }
-.banner-mark { font-size: 0.7rem; vertical-align: 1px; margin-right: 4px; }
 
 .masthead {
   max-width: 960px;
   margin: 0 auto;
-  padding: 20px 16px 0;
+  padding: 18px 16px;
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+  border-bottom: 1px solid var(--rule);
 }
-.brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  text-decoration: none;
-  color: var(--ink);
-}
-.brand-mark {
-  display: inline-grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
-  background: var(--teal);
-  color: var(--paper-raised);
-  font-family: var(--serif);
-  font-size: 1.35rem;
-  font-weight: 700;
-  line-height: 1;
-  box-shadow: inset 0 -3px 0 var(--saffron);
-}
-.brand-name { font-family: var(--serif); font-size: 1.2rem; font-weight: 700; letter-spacing: 0.01em; }
-.brand-name em { font-style: italic; font-weight: 400; color: var(--teal); margin-left: 2px; }
-.brand-tag {
-  font-size: 0.78rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ink-soft);
-}
+.brand { color: var(--ink); text-decoration: none; font-weight: 600; }
+.brand:hover { color: var(--ink); }
+.brand-tag { font-size: 0.875rem; color: var(--ink-soft); }
 
 .page {
   max-width: 960px;
   margin: 0 auto;
-  padding: 24px 16px 64px;
+  padding: 32px 16px 64px;
 }
-.page.narrow { max-width: 640px; }
+.page.narrow { max-width: 680px; }
 
-h1, h2, h3 { font-family: var(--serif); line-height: 1.2; letter-spacing: -0.005em; }
-h1 { font-size: clamp(1.9rem, 5vw, 2.8rem); margin: 0.4em 0 0.3em; }
-h2 { font-size: 1.45rem; margin: 1.6em 0 0.5em; }
-h3 { font-size: 1.15rem; margin: 0 0 0.3em; }
+h1, h2, h3 { line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; }
+h1 { font-size: clamp(1.75rem, 4vw, 2.25rem); margin: 0 0 0.4em; }
+h2 { font-size: 1.25rem; margin: 2em 0 0.5em; }
+h3 { font-size: 1.05rem; margin: 1.4em 0 0.3em; }
 
-.eyebrow {
-  display: inline-block;
-  font-size: 0.78rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--teal);
-  font-weight: 700;
-}
-.lead { font-size: 1.12rem; color: var(--ink-soft); max-width: 46em; }
+.back { display: inline-block; font-size: 0.9rem; margin-bottom: 20px; text-decoration: none; }
+.back:hover { text-decoration: underline; }
+.lead { font-size: 1.1rem; color: var(--ink-soft); max-width: 40em; }
 
-/* A ledger rule: thin line, a short saffron total underneath. */
-.rule {
-  border: 0;
-  height: 6px;
-  margin: 28px 0;
-  background:
-    linear-gradient(var(--saffron), var(--saffron)) left bottom / 72px 3px no-repeat,
-    linear-gradient(var(--rule), var(--rule)) left top / 100% 1px no-repeat;
-}
+.rule { border: 0; border-top: 1px solid var(--rule); margin: 40px 0 20px; }
 
 .panel {
   background: var(--paper-raised);
   border: 1px solid var(--rule);
   border-radius: var(--radius);
-  box-shadow: var(--shadow);
   padding: 20px;
 }
 
@@ -180,34 +136,34 @@ h3 { font-size: 1.15rem; margin: 0 0 0.3em; }
   justify-content: center;
   gap: 8px;
   min-height: 44px;
-  padding: 10px 20px;
-  border-radius: 999px;
-  border: 2px solid transparent;
+  padding: 10px 18px;
+  border-radius: var(--radius);
+  border: 1px solid transparent;
   font: inherit;
-  font-weight: 650;
+  font-weight: 500;
   cursor: pointer;
   text-decoration: none;
-  transition: background 0.15s, transform 0.1s;
+  transition: background 0.15s, border-color 0.15s;
 }
-.button:active { transform: translateY(1px); }
-.button[disabled] { opacity: 0.5; cursor: not-allowed; }
+.button[disabled] { opacity: 0.45; cursor: not-allowed; }
 .button.primary { background: var(--teal); color: #fff; }
 .button.primary:hover:not([disabled]) { background: var(--teal-strong); color: #fff; }
-.button.secondary { background: transparent; color: var(--teal); border-color: var(--teal); }
+.button.secondary { background: var(--paper-raised); color: var(--ink); border-color: var(--rule); }
+.button.secondary:hover:not([disabled]) { border-color: var(--ink-soft); color: var(--ink); }
 .button.danger { background: var(--danger); color: #fff; }
 @media (prefers-color-scheme: dark) {
-  .button.primary, .button.primary:hover:not([disabled]) { color: #06201d; }
+  .button.primary, .button.primary:hover:not([disabled]) { color: #0d1f19; }
   .button.danger { color: #2a0906; }
 }
 
 .notice {
-  border-radius: 10px;
+  border-radius: var(--radius);
   padding: 12px 14px;
-  border-left: 4px solid var(--teal);
   background: var(--info-bg);
 }
-.notice.warn { border-left-color: var(--danger); background: var(--danger-bg); }
-.notice.ok { border-left-color: var(--ok); background: var(--ok-bg); }
+.notice.warn { background: var(--danger-bg); }
+.notice.warn strong { color: var(--danger); }
+.notice.ok { background: var(--ok-bg); }
 .notice p { margin: 0.2em 0; }
 
 .spinner {
@@ -221,6 +177,8 @@ h3 { font-size: 1.15rem; margin: 0 0 0.3em; }
   vertical-align: -2px;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+.pagenav { font-size: 0.9rem; color: var(--ink-soft); }
 
 .footer {
   max-width: 960px;

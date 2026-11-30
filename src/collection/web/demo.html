@@ -3,21 +3,22 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Chat de cobrança — demonstração</title>
+    <title>Chat de cobrança · Cobrança assistida</title>
     <style>
 {{site_css}}
 
       pre {
         background: var(--paper-raised);
         border: 1px solid var(--rule);
-        border-radius: 10px;
+        border-radius: var(--radius);
         padding: 14px;
         overflow-x: auto;
         font-size: 13px;
       }
       code { font-family: var(--mono); font-size: 0.92em; }
       .try { padding-left: 1.1em; }
-      .try li { margin: 0.35em 0; }
+      .try li { margin: 0.6em 0; }
+      .try li span { display: block; color: var(--ink-soft); font-size: 0.95rem; }
       .start { margin: 18px 0 8px; }
       /* A deliberately aggressive global rule: the widget renders in a shadow root, so
          this cannot reach it. If the launcher turns pink, the isolation is broken. */
@@ -29,7 +30,7 @@
     {{banner}}
     {{masthead}}
     <main id="conteudo" class="page narrow">
-      <span class="eyebrow">Demonstração 01 · Chat</span>
+      <a class="back" href="/">← Demonstrações</a>
       <h1>Converse com o agente</h1>
       <p class="lead">
         Esta página faz o papel do site de uma empresa que embutiu o widget de atendimento.
@@ -43,12 +44,12 @@
 
       <h2>O que testar</h2>
       <ul class="try">
-        <li><code>quais sao os juros e a multa por atraso?</code> — resposta ancorada no FAQ</li>
-        <li><code>posso parcelar em 6 vezes?</code> — tabela de parcelamento</li>
-        <li><code>esse valor ta errado, nao e isso que eu devo</code> — contestação, escala para humano</li>
-        <li><code>parem de me mandar mensagem</code> — pedido para não ser mais contatado, registrado</li>
+        <li><code>quais sao os juros e a multa por atraso?</code><span>resposta ancorada no FAQ</span></li>
+        <li><code>posso parcelar em 6 vezes?</code><span>tabela de parcelamento</span></li>
+        <li><code>esse valor ta errado, nao e isso que eu devo</code><span>contestação, escala para humano</span></li>
+        <li><code>parem de me mandar mensagem</code><span>pedido para não ser mais contatado, registrado</span></li>
         <li>
-          segure o botão do microfone e fale um valor — o widget grava, envia e, quando o
+          segure o botão do microfone e fale um valor: o widget grava, envia e, quando o
           valor falado precisa de confirmação, mostra a leitura de volta em destaque
         </li>
         <li>
@@ -92,7 +93,7 @@ token = issue_token(customer_id)  # nunca no navegador</code></pre>
       <button type="button">Botão da página hospedeira</button>
 
       <hr class="rule">
-      <p><a href="/">← Voltar às demonstrações</a> · <a href="/app/call">Chamada de voz</a> · <a href="/app/fila">Fila de contato</a></p>
+      <p class="pagenav">Outras demonstrações: <a href="/app/call">Chamada de voz</a> · <a href="/app/fila">Fila de contato</a></p>
     </main>
 
     <script src="/chat/widget.js" data-api="" data-title="Atendimento" defer></script>
