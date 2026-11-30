@@ -71,17 +71,40 @@ let room = null;
 const CHECK_TIMEOUT_MS = 20000;
 
 const MESSAGES = {
-  running: ["", '<p><span class="spinner" aria-hidden="true"></span> Verificando se a sua rede permite a chamada de voz…</p>'],
+  running: [
+    "",
+    '<p><span class="spinner" aria-hidden="true"></span> ' +
+      "Verificando se a sua rede permite a chamada de voz…</p>",
+  ],
   direct_ok: ["ok", "<p><strong>Rede pronta.</strong> Pode ligar.</p>"],
-  turn_tls_ok: ["", "<p><strong>Sua rede bloqueia a conexão direta, mas a chamada funciona por um caminho alternativo seguro.</strong> A voz pode chegar com um pouco mais de atraso.</p>"],
-  blocked: ["warn", "<p><strong>Sua rede bloqueia a chamada de voz. Troque de rede (ex.: 4G) e tente novamente.</strong></p>"],
-  signal_failed: ["warn", "<p><strong>Não conseguimos falar com o servidor de voz.</strong> Pode ser a sua rede ou o servidor fora do ar. Tente novamente em instantes.</p>"],
-  unavailable: ["warn", "<p><strong>Não foi possível verificar a sua rede agora.</strong> Você ainda pode tentar ligar.</p>"],
-  no_sdk: ["warn", "<p><strong>A chamada não pôde ser carregada.</strong> Um bloqueador ou a rede impediu o carregamento do componente de voz. Recarregue a página ou use o chat.</p>"],
+  turn_tls_ok: [
+    "",
+    "<p><strong>Sua rede bloqueia a conexão direta, mas a chamada funciona por um caminho " +
+      "alternativo seguro.</strong> A voz pode chegar com um pouco mais de atraso.</p>",
+  ],
+  blocked: [
+    "warn",
+    "<p><strong>Sua rede bloqueia a chamada de voz. Troque de rede (ex.: 4G) e tente novamente.</strong></p>",
+  ],
+  signal_failed: [
+    "warn",
+    "<p><strong>Não conseguimos falar com o servidor de voz.</strong> Pode ser a sua rede ou o " +
+      "servidor fora do ar. Tente novamente em instantes.</p>",
+  ],
+  unavailable: [
+    "warn",
+    "<p><strong>Não foi possível verificar a sua rede agora.</strong> Você ainda pode tentar ligar.</p>",
+  ],
+  no_sdk: [
+    "warn",
+    "<p><strong>A chamada não pôde ser carregada.</strong> Um bloqueador ou a rede impediu o " +
+      "carregamento do componente de voz. Recarregue a página ou use o chat.</p>",
+  ],
 };
 
 function withTimeout(promise, ms) {
-  return Promise.race([promise, new Promise((resolve) => setTimeout(() => resolve(null), ms))]);
+  const timeout = new Promise((resolve) => setTimeout(() => resolve(null), ms));
+  return Promise.race([promise, timeout]);
 }
 
 function passed(info) {
@@ -90,8 +113,10 @@ function passed(info) {
 
 function report(outcome) {
   fetch("/call/check/result", {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ outcome }), keepalive: true,
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ outcome }),
+    keepalive: true,
   }).catch(() => {});
 }
 
@@ -107,34 +132,47 @@ function showNetwork(key, extra) {
 function offerRetry(box, { anyway }) {
   const actions = document.createElement("div");
   actions.className = "actions";
+
   const retry = document.createElement("button");
   retry.className = "button secondary";
   retry.type = "button";
   retry.textContent = "Testar de novo";
   retry.onclick = networkCheck;
+
   const chat = document.createElement("a");
   chat.className = "button primary";
   chat.href = "/app/chat";
   chat.textContent = "Usar o chat";
   actions.append(retry, chat);
+
   if (anyway) {
     const force = document.createElement("button");
     force.className = "linkish";
     force.type = "button";
     force.textContent = "Tentar ligar mesmo assim";
-    force.onclick = () => { $("call").disabled = false; state("Pronto para ligar.", ""); };
+    force.onclick = () => {
+      $("call").disabled = false;
+      state("Pronto para ligar.", "");
+    };
     actions.append(force);
   }
+
   box.appendChild(actions);
 }
 
 function verdict(outcome, { turn } = {}) {
   report(outcome === "no_sdk" ? "unavailable" : outcome);
+
   const ready = outcome === "direct_ok" || outcome === "turn_tls_ok" || outcome === "unavailable";
   $("call").disabled = !ready;
   state(ready ? "Pronto para ligar." : "Chamada indisponível nesta rede.", "");
+
   if (outcome === "blocked" && !turn) {
-    const box = showNetwork(outcome, '<p><small>Este servidor não tem retransmissão TURN configurada, então só a conexão direta foi testada.</small></p>');
+    const box = showNetwork(
+      outcome,
+      "<p><small>Este servidor não tem retransmissão TURN configurada, então só a conexão " +
+        "direta foi testada.</small></p>",
+    );
     offerRetry(box, { anyway: true });
   } else if (outcome === "blocked" || outcome === "signal_failed") {
     offerRetry(showNetwork(outcome), { anyway: true });
@@ -191,7 +229,11 @@ function state(text, orb) {
 function onData(payload, participant, kind, topic) {
   if (topic !== "call") return;
   const message = JSON.parse(new TextDecoder().decode(payload));
-  if (message.type === "agent") { bubble("agent", message.text); state("Atendente falando…", "agent"); }
+
+  if (message.type === "agent") {
+    bubble("agent", message.text);
+    state("Atendente falando…", "agent");
+  }
   if (message.type === "listening") state("Pode falar.", "listening");
   if (message.type === "heard") {
     bubble("customer", message.transcript || "[não entendi o áudio]");
@@ -203,29 +245,43 @@ function onData(payload, participant, kind, topic) {
       `agente ${message.agent_ms} ms · voz ${message.tts_first_audio_ms} ms = ${message.total_ms} ms`;
     state("Pode falar.", "listening");
   }
-  if (message.type === "ended") { state("Chamada encerrada (" + message.reason + ").", ""); finish(); }
+  if (message.type === "ended") {
+    state("Chamada encerrada (" + message.reason + ").", "");
+    finish();
+  }
 }
 
 async function call() {
   $("call").disabled = true;
   state("Conectando…", "");
+
   let response;
   try {
+    const invoiceId = document.querySelector("main").dataset.cliente;
     response = await fetch("/call/start", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(document.querySelector("main").dataset.cliente ? { invoice_id: document.querySelector("main").dataset.cliente } : {}),
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(invoiceId ? { invoice_id: invoiceId } : {}),
     });
   } catch {
     response = null;
   }
-  if (!response || !response.ok) { state("Não foi possível iniciar a chamada. Tente de novo.", ""); $("call").disabled = false; return; }
+  if (!response || !response.ok) {
+    state("Não foi possível iniciar a chamada. Tente de novo.", "");
+    $("call").disabled = false;
+    return;
+  }
+
   const { url, token } = await response.json();
-  room = new LivekitClient.Room({ audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true } });
+  room = new LivekitClient.Room({
+    audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true },
+  });
   room.on(LivekitClient.RoomEvent.TrackSubscribed, (track) => {
     if (track.kind === "audio") document.body.appendChild(track.attach());
   });
   room.on(LivekitClient.RoomEvent.DataReceived, onData);
   room.on(LivekitClient.RoomEvent.Disconnected, finish);
+
   try {
     await room.connect(url, token);
   } catch {
@@ -233,6 +289,7 @@ async function call() {
     finish();
     return;
   }
+
   try {
     await room.localParticipant.setMicrophoneEnabled(true);
   } catch {
@@ -240,6 +297,7 @@ async function call() {
     finish();
     return;
   }
+
   $("hangup").disabled = false;
   $("mute").disabled = false;
   state("Aguardando o atendente…", "");
@@ -249,11 +307,18 @@ function finish() {
   $("hangup").disabled = true;
   $("mute").disabled = true;
   $("call").disabled = false;
-  if (room) { const r = room; room = null; r.disconnect(); }
+  if (!room) return;
+
+  const r = room;
+  room = null;
+  r.disconnect();
 }
 
 $("call").onclick = call;
-$("hangup").onclick = () => { state("Chamada encerrada.", ""); finish(); };
+$("hangup").onclick = () => {
+  state("Chamada encerrada.", "");
+  finish();
+};
 $("mute").onclick = async () => {
   const muted = room.localParticipant.isMicrophoneEnabled;
   await room.localParticipant.setMicrophoneEnabled(!muted);

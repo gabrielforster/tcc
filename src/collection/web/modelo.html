@@ -284,82 +284,184 @@ const form = $("form");
 const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const pct = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 1 });
 const num = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
+
 const CATEGORY = {
-  retail: "Varejo", wholesale: "Atacado", services: "Serviços",
-  small: "Pequeno", medium: "Médio", large: "Grande",
-  whatsapp: "WhatsApp", phone: "Telefone", email: "E-mail", sms: "SMS",
-  boleto: "Boleto", pix: "Pix", card: "Cartão", transfer: "Transferência",
+  retail: "Varejo",
+  wholesale: "Atacado",
+  services: "Serviços",
+  small: "Pequeno",
+  medium: "Médio",
+  large: "Grande",
+  whatsapp: "WhatsApp",
+  phone: "Telefone",
+  email: "E-mail",
+  sms: "SMS",
+  boleto: "Boleto",
+  pix: "Pix",
+  card: "Cartão",
+  transfer: "Transferência",
 };
 const MONEY = new Set(["amount", "credit_limit", "hist_avg_amount", "hist_contact_cost"]);
-const RATE = new Set(["amount_to_limit_ratio", "hist_late_rate", "hist_default_rate", "hist_response_rate"]);
-const GROUPS = [["fatura", "Fatura"], ["cliente", "Cliente"], ["histórico", "Histórico"]];
+const RATE = new Set([
+  "amount_to_limit_ratio",
+  "hist_late_rate",
+  "hist_default_rate",
+  "hist_response_rate",
+]);
+const GROUPS = [
+  ["fatura", "Fatura"],
+  ["cliente", "Cliente"],
+  ["histórico", "Histórico"],
+];
 
-function iso(d) { return d.toISOString().slice(0, 10); }
-function addDays(d, n) { const c = new Date(d); c.setDate(c.getDate() + n); return c; }
+function iso(d) {
+  return d.toISOString().slice(0, 10);
+}
+
+function addDays(d, n) {
+  const c = new Date(d);
+  c.setDate(c.getDate() + n);
+  return c;
+}
 
 const today = new Date();
 const PRESETS = {
   bom: {
     invoice: { amount: 2400, payment_method: "pix", issue: -20, term: 30 },
-    customer: { credit_limit: 40000, customer_since: "2019-03", segment: "wholesale", size_tier: "large", state: "SC", preferred_channel: "email", opt_out: false },
+    customer: {
+      credit_limit: 40000,
+      customer_since: "2019-03",
+      segment: "wholesale",
+      size_tier: "large",
+      state: "SC",
+      preferred_channel: "email",
+      opt_out: false,
+    },
     past: [[2300, 0], [2100, 0], [2500, 1], [2200, 0], [2600, 0], [2400, 0]],
-    contacts: 1, replies: 1, agreements: 0, broken_agreements: 0,
+    contacts: 1,
+    replies: 1,
+    agreements: 0,
+    broken_agreements: 0,
   },
   medio: {
     invoice: { amount: 3200, payment_method: "boleto", issue: -25, term: 30 },
-    customer: { credit_limit: 20000, customer_since: "2022-05", segment: "retail", size_tier: "small", state: "PR", preferred_channel: "whatsapp", opt_out: false },
+    customer: {
+      credit_limit: 20000,
+      customer_since: "2022-05",
+      segment: "retail",
+      size_tier: "small",
+      state: "PR",
+      preferred_channel: "whatsapp",
+      opt_out: false,
+    },
     past: [[3000, 0], [2800, 12], [3100, 3], [2900, 18]],
-    contacts: 4, replies: 3, agreements: 1, broken_agreements: 0,
+    contacts: 4,
+    replies: 3,
+    agreements: 1,
+    broken_agreements: 0,
   },
   risco: {
     invoice: { amount: 9800, payment_method: "boleto", issue: -28, term: 30 },
-    customer: { credit_limit: 10000, customer_since: "2025-09", segment: "services", size_tier: "small", state: "SP", preferred_channel: "phone", opt_out: false },
+    customer: {
+      credit_limit: 10000,
+      customer_since: "2025-09",
+      segment: "services",
+      size_tier: "small",
+      state: "SP",
+      preferred_channel: "phone",
+      opt_out: false,
+    },
     past: [[4200, 35, true], [5100, 48], [6000, 60, true], [7300, 41, true]],
-    contacts: 9, replies: 1, agreements: 2, broken_agreements: 2,
+    contacts: 9,
+    replies: 1,
+    agreements: 2,
+    broken_agreements: 2,
   },
 };
 
 function pastRow(amount, days, defaulted) {
   const body = $("passadas");
   if (body.children.length >= 24) return;
+
   const tr = document.createElement("tr");
   const idx = document.createElement("td");
-  const a = Object.assign(document.createElement("input"), { type: "number", min: "1", step: "0.01", value: amount, className: "p-amount" });
+
+  const a = Object.assign(document.createElement("input"), {
+    type: "number",
+    min: "1",
+    step: "0.01",
+    value: amount,
+    className: "p-amount",
+  });
   a.setAttribute("aria-label", "Valor da fatura anterior");
-  const d = Object.assign(document.createElement("input"), { type: "number", min: "0", max: "365", step: "1", value: days, className: "p-days" });
+
+  const d = Object.assign(document.createElement("input"), {
+    type: "number",
+    min: "0",
+    max: "365",
+    step: "1",
+    value: days,
+    className: "p-days",
+  });
   d.setAttribute("aria-label", "Dias de atraso");
-  const x = Object.assign(document.createElement("input"), { type: "checkbox", checked: !!defaulted, className: "p-default" });
+
+  const x = Object.assign(document.createElement("input"), {
+    type: "checkbox",
+    checked: !!defaulted,
+    className: "p-default",
+  });
   x.setAttribute("aria-label", "Não pagou");
-  const rm = Object.assign(document.createElement("button"), { type: "button", className: "icon", textContent: "×" });
+
+  const rm = Object.assign(document.createElement("button"), {
+    type: "button",
+    className: "icon",
+    textContent: "×",
+  });
   rm.setAttribute("aria-label", "Remover fatura anterior");
-  rm.onclick = () => { tr.remove(); renumber(); schedule(); };
+  rm.onclick = () => {
+    tr.remove();
+    renumber();
+    schedule();
+  };
+
   for (const el of [idx, a, d, x, rm]) {
     const td = el === idx ? idx : document.createElement("td");
     if (el !== idx) td.appendChild(el);
     tr.appendChild(td);
   }
+
   body.appendChild(tr);
   renumber();
 }
 
 function renumber() {
-  [...$("passadas").children].forEach((tr, i) => { tr.firstChild.textContent = i + 1; });
+  [...$("passadas").children].forEach((tr, i) => {
+    tr.firstChild.textContent = i + 1;
+  });
   $("add-past").disabled = $("passadas").children.length >= 24;
 }
 
 function applyPreset(name) {
   const p = PRESETS[name];
   const issue = addDays(today, p.invoice.issue);
+
   form.amount.value = p.invoice.amount;
   form.payment_method.value = p.invoice.payment_method;
   form.issue_date.value = iso(issue);
   form.due_date.value = iso(addDays(issue, p.invoice.term));
+
   for (const [k, v] of Object.entries(p.customer)) {
-    if (k === "opt_out") form.opt_out.checked = v; else form[k].value = v;
+    if (k === "opt_out") {
+      form.opt_out.checked = v;
+    } else {
+      form[k].value = v;
+    }
   }
+
   $("passadas").replaceChildren();
   for (const [amount, days, defaulted] of p.past) pastRow(amount, days, defaulted);
   for (const k of ["contacts", "replies", "agreements", "broken_agreements"]) form[k].value = p[k];
+
   schedule(0);
 }
 
@@ -369,22 +471,29 @@ function payload() {
     days_late: Number(tr.querySelector(".p-days").value || 0),
     defaulted: tr.querySelector(".p-default").checked,
   }));
+
   return {
     customer: {
       credit_limit: Number(form.credit_limit.value),
       customer_since: form.customer_since.value,
-      segment: form.segment.value, size_tier: form.size_tier.value,
-      state: form.state.value, preferred_channel: form.preferred_channel.value,
+      segment: form.segment.value,
+      size_tier: form.size_tier.value,
+      state: form.state.value,
+      preferred_channel: form.preferred_channel.value,
       opt_out: form.opt_out.checked,
     },
     invoice: {
-      amount: Number(form.amount.value), payment_method: form.payment_method.value,
-      issue_date: form.issue_date.value, due_date: form.due_date.value,
+      amount: Number(form.amount.value),
+      payment_method: form.payment_method.value,
+      issue_date: form.issue_date.value,
+      due_date: form.due_date.value,
     },
     history: {
       invoices: past,
-      contacts: Number(form.contacts.value || 0), replies: Number(form.replies.value || 0),
-      agreements: Number(form.agreements.value || 0), broken_agreements: Number(form.broken_agreements.value || 0),
+      contacts: Number(form.contacts.value || 0),
+      replies: Number(form.replies.value || 0),
+      agreements: Number(form.agreements.value || 0),
+      broken_agreements: Number(form.broken_agreements.value || 0),
     },
   };
 }
@@ -392,9 +501,15 @@ function payload() {
 function show(kind, text, strong) {
   const box = document.createElement("div");
   box.className = "notice " + kind;
+
   const p = document.createElement("p");
-  if (strong) { const s = document.createElement("strong"); s.textContent = strong + " "; p.appendChild(s); }
+  if (strong) {
+    const s = document.createElement("strong");
+    s.textContent = strong + " ";
+    p.appendChild(s);
+  }
   p.appendChild(document.createTextNode(text));
+
   box.appendChild(p);
   $("estado").replaceChildren(box);
 }
@@ -408,40 +523,56 @@ function fmt(name, value) {
   return num.format(value);
 }
 
-function place(id, fraction) { $(id).style.left = (Math.max(0, Math.min(1, fraction)) * 100) + "%"; }
+function place(id, fraction) {
+  $(id).style.left = Math.max(0, Math.min(1, fraction)) * 100 + "%";
+}
 
 function render(data, request) {
   const nFields = 15 + request.history.invoices.length * 3;
+  const comparison = data.decision ? "≥" : "<";
   $("s1").textContent = `${nFields} valores`;
   $("s2").textContent = `${data.counts.features} colunas`;
   $("s3").textContent = data.counts.encoded ? `${data.counts.encoded} números` : "—";
   $("s4").textContent = pct.format(data.probability);
   $("s4s").textContent = data.model;
   $("s5").textContent = data.decision ? "Deve pagar" : "Risco";
-  $("s5s").textContent = `${pct.format(data.probability)} ${data.decision ? "≥" : "<"} ${pct.format(data.threshold)}`;
+  $("s5s").textContent =
+    `${pct.format(data.probability)} ${comparison} ${pct.format(data.threshold)}`;
   $("s6").textContent = `${data.queue.position}º de ${data.queue.total}`;
 
   $("r-prob").textContent = pct.format(data.probability);
   const verdict = $("r-decisao");
   verdict.className = "verdict " + (data.decision ? "yes" : "no");
   verdict.textContent = data.decision ? "Deve pagar · acima do limiar" : "Risco · abaixo do limiar";
-  place("g-prob", data.probability); place("g-prob-l", data.probability);
+
+  place("g-prob", data.probability);
+  place("g-prob-l", data.probability);
   $("g-prob-l").textContent = pct.format(data.probability);
-  place("g-lim", data.threshold); place("g-lim-l", data.threshold);
+  place("g-lim", data.threshold);
+  place("g-lim-l", data.threshold);
   $("g-lim-l").textContent = `limiar ${pct.format(data.threshold)}`;
+
   const c = data.contributions;
   const base = c && c.base_probability != null ? c.base_probability : null;
   $("g-base").hidden = $("g-base-l").hidden = base === null;
   if (base !== null) {
-    place("g-base", base); place("g-base-l", base);
-    $("g-base-l").textContent = Math.abs(base - data.threshold) < 0.08 ? "" : `média ${pct.format(base)}`;
+    place("g-base", base);
+    place("g-base-l", base);
+    $("g-base-l").textContent =
+      Math.abs(base - data.threshold) < 0.08 ? "" : `média ${pct.format(base)}`;
   }
-  $("r-fila").textContent = `Na fila de contato de hoje, esta fatura ficaria em ${data.queue.position}º lugar entre ${data.queue.total}: quem tem mais chance de pagar vem primeiro.`;
-  $("r-explica").textContent = `O limiar de ${pct.format(data.threshold)} foi ajustado no treino para equilibrar precisão e revocação; não é 50%. O modelo publicado é ${data.model}.`;
+
+  $("r-fila").textContent =
+    `Na fila de contato de hoje, esta fatura ficaria em ${data.queue.position}º lugar ` +
+    `entre ${data.queue.total}: quem tem mais chance de pagar vem primeiro.`;
+  $("r-explica").textContent =
+    `O limiar de ${pct.format(data.threshold)} foi ajustado no treino para equilibrar ` +
+    `precisão e revocação; não é 50%. O modelo publicado é ${data.model}.`;
 
   renderContrib(data);
   renderFeatures(data);
   renderEncoded(data);
+
   $("estado").replaceChildren();
   $("resultado").hidden = false;
 }
@@ -449,53 +580,95 @@ function render(data, request) {
 function renderContrib(data) {
   const body = $("contribs");
   body.replaceChildren();
+
   const c = data.contributions;
   if (!c || !c.items.length) {
     $("c-explica").textContent = "Este modelo não permite decompor a decisão por feature.";
     return;
   }
+
   const values = Object.fromEntries(data.features.map((f) => [f.name, f.value]));
   const shown = c.items.slice(0, 10);
   const rest = c.items.slice(10);
   const restSum = rest.reduce((s, i) => s + i.value, 0);
-  const rows = rest.length ? [...shown, { label: `Outras ${rest.length} features`, value: restSum, feature: null }] : shown;
+  const rows = rest.length
+    ? [...shown, { label: `Outras ${rest.length} features`, value: restSum, feature: null }]
+    : shown;
   const max = Math.max(...rows.map((r) => Math.abs(r.value)), 1e-9);
+
   for (const item of rows) {
     const tr = document.createElement("tr");
-    const name = document.createElement("td"); name.className = "name"; name.textContent = item.label;
-    const val = document.createElement("td"); val.className = "val";
+
+    const name = document.createElement("td");
+    name.className = "name";
+    name.textContent = item.label;
+
+    const val = document.createElement("td");
+    val.className = "val";
     val.textContent = item.feature ? fmt(item.feature, values[item.feature]) : "";
-    const barTd = document.createElement("td"); barTd.className = "barcell";
-    const bar = document.createElement("div"); bar.className = "dbar";
+
+    const barTd = document.createElement("td");
+    barTd.className = "barcell";
+    const bar = document.createElement("div");
+    bar.className = "dbar";
     const fill = document.createElement("i");
     fill.className = item.value >= 0 ? "up" : "down";
-    fill.style.width = (Math.abs(item.value) / max * 50) + "%";
-    bar.appendChild(fill); barTd.appendChild(bar);
-    bar.title = (item.value >= 0 ? "+" : "") + num.format(item.value) + (c.unit === "log-odds" ? " (log-odds)" : "");
+    fill.style.width = (Math.abs(item.value) / max) * 50 + "%";
+    bar.appendChild(fill);
+    barTd.appendChild(bar);
+    bar.title =
+      (item.value >= 0 ? "+" : "") +
+      num.format(item.value) +
+      (c.unit === "log-odds" ? " (log-odds)" : "");
+
     tr.append(name, val, barTd);
     body.appendChild(tr);
   }
-  const start = c.base_probability != null ? `Partindo da média do treino (${pct.format(c.base_probability)}), ` : "";
-  $("c-explica").textContent = `${start}cada barra mostra quanto uma feature empurrou esta fatura para pagar (verde) ou para não pagar (vermelho). Método: ${c.method}. As barras somam a diferença entre a média e o resultado${c.unit === "log-odds" ? ", em log-odds" : ""}.`;
+
+  const start = c.base_probability != null
+    ? `Partindo da média do treino (${pct.format(c.base_probability)}), `
+    : "";
+  const unit = c.unit === "log-odds" ? ", em log-odds" : "";
+  $("c-explica").textContent =
+    `${start}cada barra mostra quanto uma feature empurrou esta fatura para pagar (verde) ` +
+    `ou para não pagar (vermelho). Método: ${c.method}. ` +
+    `As barras somam a diferença entre a média e o resultado${unit}.`;
 }
 
 function renderFeatures(data) {
   const body = $("features");
   body.replaceChildren();
+
   for (const [key, title] of GROUPS) {
     const rows = data.features.filter((f) => f.group === key);
     if (!rows.length) continue;
-    const g = document.createElement("tr"); g.className = "group";
-    const gt = document.createElement("td"); gt.colSpan = 3; gt.textContent = title;
-    g.appendChild(gt); body.appendChild(g);
+
+    const g = document.createElement("tr");
+    g.className = "group";
+    const gt = document.createElement("td");
+    gt.colSpan = 3;
+    gt.textContent = title;
+    g.appendChild(gt);
+    body.appendChild(g);
+
     for (const f of rows) {
       const tr = document.createElement("tr");
+
       const n = document.createElement("td");
       n.textContent = f.label;
-      const code = document.createElement("div"); code.className = "code"; code.textContent = f.name;
+      const code = document.createElement("div");
+      code.className = "code";
+      code.textContent = f.name;
       n.appendChild(code);
-      const v = document.createElement("td"); v.className = "num"; v.textContent = fmt(f.name, f.value);
-      const h = document.createElement("td"); h.className = "how"; h.textContent = f.derived || "do formulário";
+
+      const v = document.createElement("td");
+      v.className = "num";
+      v.textContent = fmt(f.name, f.value);
+
+      const h = document.createElement("td");
+      h.className = "how";
+      h.textContent = f.derived || "do formulário";
+
       tr.append(n, v, h);
       body.appendChild(tr);
     }
@@ -503,61 +676,95 @@ function renderFeatures(data) {
 }
 
 function renderEncoded(data) {
-  const numBox = $("enc-num"), catBox = $("enc-cat");
-  numBox.replaceChildren(); catBox.replaceChildren();
+  const numBox = $("enc-num");
+  const catBox = $("enc-cat");
+  numBox.replaceChildren();
+  catBox.replaceChildren();
   if (!data.encoded) {
     numBox.textContent = "Este modelo não expõe o pré-processador.";
     return;
   }
+
   const labels = Object.fromEntries(data.features.map((f) => [f.name, f.label]));
   const numeric = data.encoded.filter((e) => e.kind !== "onehot");
+
   for (const e of numeric) {
-    const row = document.createElement("div"); row.className = "zrow";
-    const n = document.createElement("span"); n.className = "zn"; n.textContent = labels[e.feature] || e.feature; n.title = e.feature;
-    const bar = document.createElement("div"); bar.className = "zbar";
+    const row = document.createElement("div");
+    row.className = "zrow";
+
+    const n = document.createElement("span");
+    n.className = "zn";
+    n.textContent = labels[e.feature] || e.feature;
+    n.title = e.feature;
+
+    const bar = document.createElement("div");
+    bar.className = "zbar";
     const fill = document.createElement("i");
     const z = Math.max(-3, Math.min(3, e.value));
-    fill.style.width = (Math.abs(z) / 3 * 50) + "%";
-    fill.style.left = z >= 0 ? "50%" : (50 - Math.abs(z) / 3 * 50) + "%";
+    fill.style.width = (Math.abs(z) / 3) * 50 + "%";
+    fill.style.left = z >= 0 ? "50%" : 50 - (Math.abs(z) / 3) * 50 + "%";
     bar.appendChild(fill);
-    const v = document.createElement("span"); v.className = "zv";
-    v.textContent = e.kind === "boolean" ? (e.value ? "1" : "0") : (e.value >= 0 ? "+" : "") + num.format(e.value);
+
+    const v = document.createElement("span");
+    v.className = "zv";
+    if (e.kind === "boolean") {
+      v.textContent = e.value ? "1" : "0";
+    } else {
+      v.textContent = (e.value >= 0 ? "+" : "") + num.format(e.value);
+    }
+
     row.append(n, bar, v);
     numBox.appendChild(row);
   }
+
   const groups = new Map();
   for (const e of data.encoded.filter((e) => e.kind === "onehot")) {
     if (!groups.has(e.feature)) groups.set(e.feature, []);
     groups.get(e.feature).push(e);
   }
+
   for (const [feature, cols] of groups) {
-    const box = document.createElement("div"); box.className = "onehot";
-    const t = document.createElement("div"); t.className = "fname"; t.textContent = labels[feature] || feature;
+    const box = document.createElement("div");
+    box.className = "onehot";
+    const t = document.createElement("div");
+    t.className = "fname";
+    t.textContent = labels[feature] || feature;
     box.appendChild(t);
+
     for (const col of cols) {
       const chip = document.createElement("span");
       chip.className = "chip" + (col.value >= 0.5 ? " on" : "");
       chip.textContent = String(col.category);
       box.appendChild(chip);
     }
+
     catBox.appendChild(box);
   }
+
   const ncat = data.encoded.length - numeric.length;
-  $("enc-explica").textContent = `Antes do modelo, o pré-processador ajustado no treino transforma as ${data.counts.features} features em ${data.counts.encoded} números: ${numeric.length} numéricas viram desvios-padrão em relação à média do treino (0 = cliente típico; a barra vai de −3 a +3), e as categorias viram ${ncat} colunas 0/1, com uma só acesa por categoria.`;
+  $("enc-explica").textContent =
+    `Antes do modelo, o pré-processador ajustado no treino transforma as ` +
+    `${data.counts.features} features em ${data.counts.encoded} números: ` +
+    `${numeric.length} numéricas viram desvios-padrão em relação à média do treino ` +
+    `(0 = cliente típico; a barra vai de −3 a +3), e as categorias viram ${ncat} colunas 0/1, ` +
+    `com uma só acesa por categoria.`;
 }
 
 let timer = null;
 let seq = 0;
+
 function schedule(delay = 350) {
   clearTimeout(timer);
   timer = setTimeout(run, delay);
 }
 
 async function run() {
-  if (!form.amount.value || !form.issue_date.value || !form.due_date.value || !form.credit_limit.value || !form.customer_since.value) {
+  const required = ["amount", "issue_date", "due_date", "credit_limit", "customer_since"];
+  if (required.some((name) => !form[name].value)) {
     show("", "Preencha valor, datas, limite de crédito e a data de cadastro.");
     return;
   }
+
   const request = payload();
   const mine = ++seq;
   let response;
@@ -568,18 +775,38 @@ async function run() {
       body: JSON.stringify(request),
     });
   } catch {
-    if (mine === seq) show("warn", "Verifique a conexão e tente de novo.", "Sem conexão com o servidor.");
+    if (mine === seq) {
+      show("warn", "Verifique a conexão e tente de novo.", "Sem conexão com o servidor.");
+    }
     return;
   }
+
   if (mine !== seq) return;
-  if (response.ok) { render(await response.json(), request); return; }
+  if (response.ok) {
+    render(await response.json(), request);
+    return;
+  }
+
   $("resultado").hidden = true;
   if (response.status === 404) {
-    show("", "Esta página aparece assim que um modelo de propensão for publicado (collection train).", "Nenhum modelo treinado ainda.");
+    show(
+      "",
+      "Esta página aparece assim que um modelo de propensão for publicado (collection train).",
+      "Nenhum modelo treinado ainda.",
+    );
   } else if (response.status === 422) {
-    show("warn", "Confira os campos: o vencimento não pode ser antes da emissão, e respondidos e acordos quebrados não podem passar do total.", "Algum valor não foi aceito.");
+    show(
+      "warn",
+      "Confira os campos: o vencimento não pode ser antes da emissão, e respondidos e acordos " +
+        "quebrados não podem passar do total.",
+      "Algum valor não foi aceito.",
+    );
   } else if (response.status === 503) {
-    show("warn", "O servidor não conseguiu carregar o modelo agora; costuma voltar em instantes.", "O modelo está indisponível no momento.");
+    show(
+      "warn",
+      "O servidor não conseguiu carregar o modelo agora; costuma voltar em instantes.",
+      "O modelo está indisponível no momento.",
+    );
   } else {
     show("warn", "Tente de novo em instantes.", "Não foi possível calcular.");
   }
@@ -587,13 +814,18 @@ async function run() {
 
 form.addEventListener("input", () => schedule());
 form.addEventListener("change", () => schedule());
-for (const b of document.querySelectorAll("[data-preset]")) b.onclick = () => applyPreset(b.dataset.preset);
+for (const b of document.querySelectorAll("[data-preset]")) {
+  b.onclick = () => applyPreset(b.dataset.preset);
+}
 $("add-past").onclick = () => {
   const rows = $("passadas").children;
-  const last = rows.length ? Number(rows[rows.length - 1].querySelector(".p-amount").value) : Number(form.amount.value || 1000);
+  const last = rows.length
+    ? Number(rows[rows.length - 1].querySelector(".p-amount").value)
+    : Number(form.amount.value || 1000);
   pastRow(last || 1000, 0, false);
   schedule();
 };
+
 applyPreset("medio");
 </script>
 </body>

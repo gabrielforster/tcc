@@ -143,6 +143,9 @@ const $ = (id) => document.getElementById(id);
 const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const pct = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 1 });
 
+const RETRY_BUTTON =
+  '<p><button class="button secondary" type="button" id="retry">Tentar de novo</button></p>';
+
 function show(kind, html) {
   // Never pass server data here: it is inserted as HTML.
   $("estado").innerHTML = `<div class="notice ${kind}">${html}</div>`;
@@ -156,7 +159,13 @@ function cell(row, label, text, className) {
   const td = document.createElement("td");
   td.dataset.label = label;
   if (className) td.className = className;
-  if (text instanceof Node) td.appendChild(text); else td.textContent = text;
+
+  if (text instanceof Node) {
+    td.appendChild(text);
+  } else {
+    td.textContent = text;
+  }
+
   row.appendChild(td);
   return td;
 }
@@ -167,10 +176,13 @@ function render(data) {
   $("f-total").textContent = data.scored;
   $("f-acima").textContent = data.entries.filter((e) => e.decision).length;
   $("f-data").textContent = new Date(data.as_of + "T12:00:00").toLocaleDateString("pt-BR");
+
   const body = $("linhas");
   body.replaceChildren();
+
   for (const entry of data.entries) {
     const tr = document.createElement("tr");
+
     const pos = document.createElement("span");
     pos.className = "pos";
     pos.textContent = entry.priority + "º";
@@ -179,6 +191,7 @@ function render(data) {
     cell(tr, "Cliente", short(entry.customer_id), "id").title = entry.customer_id;
     cell(tr, "Valor", brl.format(entry.amount), "num");
     cell(tr, "Dias em atraso", String(entry.days_late), "num");
+
     const prob = document.createElement("span");
     prob.textContent = pct.format(entry.probability);
     const bar = document.createElement("span");
@@ -190,19 +203,31 @@ function render(data) {
     const wrap = document.createElement("span");
     wrap.append(prob, bar);
     cell(tr, "Chance de pagar em 30 dias", wrap, "num");
+
     const tag = document.createElement("span");
     tag.className = "tag " + (entry.decision ? "yes" : "no");
     tag.textContent = entry.decision ? "Deve pagar" : "Risco";
     cell(tr, "Decisão no limiar", tag);
-    const more = Object.assign(document.createElement("button"), { type: "button", className: "more", textContent: "Detalhes" });
+
+    const more = Object.assign(document.createElement("button"), {
+      type: "button",
+      className: "more",
+      textContent: "Detalhes",
+    });
     more.setAttribute("aria-label", `Detalhes da fatura na posição ${entry.priority}`);
-    more.onclick = (event) => { event.stopPropagation(); openItem(entry.invoice_id); };
+    more.onclick = (event) => {
+      event.stopPropagation();
+      openItem(entry.invoice_id);
+    };
     cell(tr, "", more);
+
     tr.onclick = () => openItem(entry.invoice_id);
     body.appendChild(tr);
   }
+
   $("estado").replaceChildren();
   $("resultado").hidden = false;
+
   // A link to /app/fila#<invoice id> opens that item's details.
   const linked = decodeURIComponent(location.hash.slice(1));
   if (linked && data.entries.some((e) => e.invoice_id === linked)) openItem(linked);
@@ -211,36 +236,82 @@ function render(data) {
 async function load() {
   $("resultado").hidden = true;
   show("", '<span class="spinner" aria-hidden="true"></span> Carregando a fila…');
+
   let response;
   try {
     response = await fetch("/queue", { headers: { Accept: "application/json" } });
   } catch {
-    show("warn", '<p><strong>Sem conexão com o servidor.</strong> Verifique a internet e tente de novo.</p><p><button class="button secondary" type="button" id="retry">Tentar de novo</button></p>');
+    show(
+      "warn",
+      "<p><strong>Sem conexão com o servidor.</strong> Verifique a internet e tente de novo.</p>" +
+        RETRY_BUTTON,
+    );
     $("retry").onclick = load;
     return;
   }
-  if (response.ok) { render(await response.json()); return; }
+
+  if (response.ok) {
+    render(await response.json());
+    return;
+  }
+
   if (response.status === 404) {
-    show("", "<p><strong>Nenhum modelo treinado ainda.</strong> A fila aparece aqui assim que um modelo de propensão for publicado (<code>collection train</code>). Enquanto isso, o chat e a chamada funcionam normalmente.</p>");
+    show(
+      "",
+      "<p><strong>Nenhum modelo treinado ainda.</strong> A fila aparece aqui assim que um modelo " +
+        "de propensão for publicado (<code>collection train</code>). Enquanto isso, o chat e a " +
+        "chamada funcionam normalmente.</p>",
+    );
     return;
   }
+
   if (response.status === 503) {
-    show("warn", '<p><strong>O modelo está indisponível no momento.</strong> O servidor não conseguiu carregá-lo agora; costuma voltar sozinho em instantes.</p><p><button class="button secondary" type="button" id="retry">Tentar de novo</button></p>');
+    show(
+      "warn",
+      "<p><strong>O modelo está indisponível no momento.</strong> O servidor não conseguiu " +
+        "carregá-lo agora; costuma voltar sozinho em instantes.</p>" +
+        RETRY_BUTTON,
+    );
     $("retry").onclick = load;
     return;
   }
-  show("warn", '<p><strong>Não foi possível montar a fila.</strong> Tente de novo em instantes.</p><p><button class="button secondary" type="button" id="retry">Tentar de novo</button></p>');
+
+  show(
+    "warn",
+    "<p><strong>Não foi possível montar a fila.</strong> Tente de novo em instantes.</p>" +
+      RETRY_BUTTON,
+  );
   $("retry").onclick = load;
 }
 
 const CATEGORY = {
-  retail: "Varejo", wholesale: "Atacado", services: "Serviços",
-  small: "Pequeno", medium: "Médio", large: "Grande",
-  whatsapp: "WhatsApp", phone: "Telefone", email: "E-mail", sms: "SMS",
-  boleto: "Boleto", pix: "Pix", card: "Cartão", transfer: "Transferência",
+  retail: "Varejo",
+  wholesale: "Atacado",
+  services: "Serviços",
+  small: "Pequeno",
+  medium: "Médio",
+  large: "Grande",
+  whatsapp: "WhatsApp",
+  phone: "Telefone",
+  email: "E-mail",
+  sms: "SMS",
+  boleto: "Boleto",
+  pix: "Pix",
+  card: "Cartão",
+  transfer: "Transferência",
 };
+
 const day = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("pt-BR");
-const HISTORY = ["hist_invoice_count", "hist_avg_days_late", "hist_late_rate", "hist_default_rate", "hist_contact_count", "hist_response_rate", "hist_broken_agreements"];
+
+const HISTORY = [
+  "hist_invoice_count",
+  "hist_avg_days_late",
+  "hist_late_rate",
+  "hist_default_rate",
+  "hist_contact_count",
+  "hist_response_rate",
+  "hist_broken_agreements",
+];
 
 function el(tag, props, ...children) {
   const node = Object.assign(document.createElement(tag), props || {});
@@ -250,7 +321,9 @@ function el(tag, props, ...children) {
 
 function kv(pairs) {
   const dl = el("dl", { className: "kv" });
-  for (const [k, v] of pairs) dl.append(el("dt", { textContent: k }), el("dd", { textContent: v }));
+  for (const [k, v] of pairs) {
+    dl.append(el("dt", { textContent: k }), el("dd", { textContent: v }));
+  }
   return dl;
 }
 
@@ -265,40 +338,75 @@ function value(feature) {
 function renderItem(d) {
   $("item-titulo").textContent = `${d.priority}º na fila · ${brl.format(d.invoice.amount)}`;
   $("item-sub").textContent = `Fatura ${d.invoice.invoice_id} · cliente ${d.customer.customer_id}`;
+
   const body = $("item-corpo");
   body.replaceChildren();
 
   const meter = el("div", { className: "meter" });
   meter.setAttribute("aria-hidden", "true");
-  const pt = el("i", { className: "pt" }); pt.style.left = d.probability * 100 + "%";
-  const th = el("i", { className: "th" }); th.style.left = d.threshold * 100 + "%";
+  const pt = el("i", { className: "pt" });
+  pt.style.left = d.probability * 100 + "%";
+  const th = el("i", { className: "th" });
+  th.style.left = d.threshold * 100 + "%";
   meter.append(pt, th);
-  const tag = el("span", { className: "tag " + (d.decision ? "yes" : "no"), textContent: d.decision ? "Deve pagar" : "Risco" });
-  body.append(el("div", { className: "score" },
-    el("div", {}, el("div", { className: "p", textContent: pct.format(d.probability) }), tag),
-    el("div", {}, meter, el("div", { className: "meter-l" }, el("span", { textContent: "0%" }), el("span", { textContent: `limiar ${pct.format(d.threshold)}` }), el("span", { textContent: "100%" })))));
 
-  const c = d.customer, inv = d.invoice;
-  body.append(el("div", { className: "cols" },
-    el("div", {}, el("h3", { textContent: "Fatura" }), kv([
-      ["Valor", brl.format(inv.amount)], ["Dias em atraso", String(inv.days_late)],
-      ["Emissão", day(inv.issue_date)], ["Vencimento", day(inv.due_date)],
-      ["Forma de pagamento", CATEGORY[inv.payment_method] || inv.payment_method],
-    ])),
-    el("div", {}, el("h3", { textContent: "Cliente" }), kv([
-      ["Segmento", CATEGORY[c.segment] || c.segment], ["Porte", CATEGORY[c.size_tier] || c.size_tier],
-      ["UF", c.state], ["Canal preferido", CATEGORY[c.preferred_channel] || c.preferred_channel],
-      ["Limite de crédito", brl.format(c.credit_limit)], ["Cliente desde", c.customer_since],
-      ["Pediu para não ser contatado", c.opt_out ? "sim" : "não"],
-    ]))));
+  const tag = el("span", {
+    className: "tag " + (d.decision ? "yes" : "no"),
+    textContent: d.decision ? "Deve pagar" : "Risco",
+  });
+  const meterLabels = el(
+    "div",
+    { className: "meter-l" },
+    el("span", { textContent: "0%" }),
+    el("span", { textContent: `limiar ${pct.format(d.threshold)}` }),
+    el("span", { textContent: "100%" }),
+  );
+  body.append(
+    el(
+      "div",
+      { className: "score" },
+      el("div", {}, el("div", { className: "p", textContent: pct.format(d.probability) }), tag),
+      el("div", {}, meter, meterLabels),
+    ),
+  );
+
+  const c = d.customer;
+  const inv = d.invoice;
+  const invoiceFacts = kv([
+    ["Valor", brl.format(inv.amount)],
+    ["Dias em atraso", String(inv.days_late)],
+    ["Emissão", day(inv.issue_date)],
+    ["Vencimento", day(inv.due_date)],
+    ["Forma de pagamento", CATEGORY[inv.payment_method] || inv.payment_method],
+  ]);
+  const customerFacts = kv([
+    ["Segmento", CATEGORY[c.segment] || c.segment],
+    ["Porte", CATEGORY[c.size_tier] || c.size_tier],
+    ["UF", c.state],
+    ["Canal preferido", CATEGORY[c.preferred_channel] || c.preferred_channel],
+    ["Limite de crédito", brl.format(c.credit_limit)],
+    ["Cliente desde", c.customer_since],
+    ["Pediu para não ser contatado", c.opt_out ? "sim" : "não"],
+  ]);
+  body.append(
+    el(
+      "div",
+      { className: "cols" },
+      el("div", {}, el("h3", { textContent: "Fatura" }), invoiceFacts),
+      el("div", {}, el("h3", { textContent: "Cliente" }), customerFacts),
+    ),
+  );
 
   const byName = Object.fromEntries(d.features.map((f) => [f.name, f]));
-  body.append(el("h3", { textContent: "Histórico" }), kv(HISTORY.filter((n) => byName[n]).map((n) => [byName[n].label, value(byName[n])])));
+  const historyFacts = HISTORY.filter((n) => byName[n]).map((n) => [byName[n].label, value(byName[n])]);
+  body.append(el("h3", { textContent: "Histórico" }), kv(historyFacts));
 
   if (d.contributions && d.contributions.items.length) {
     body.append(el("h3", { textContent: "O que mais pesou" }));
+
     const top = d.contributions.items.slice(0, 6);
     const max = Math.max(...top.map((i) => Math.abs(i.value)), 1e-9);
+
     for (const item of top) {
       const bar = el("i", { className: item.value >= 0 ? "up" : "down" });
       bar.style.width = (Math.abs(item.value) / max) * 50 + "%";
@@ -312,14 +420,38 @@ function renderItem(d) {
   if (d.contact.text && d.contact.sendable) {
     body.append(el("p", { className: "bubble", textContent: d.contact.text }));
   } else if (d.contact.reason === "opt_out") {
-    body.append(el("p", { className: "notice", textContent: "Este cliente pediu para não ser contatado: o agente proativo não escreve nenhuma mensagem." }));
+    body.append(
+      el("p", {
+        className: "notice",
+        textContent:
+          "Este cliente pediu para não ser contatado: o agente proativo não escreve nenhuma mensagem.",
+      }),
+    );
   } else {
-    body.append(el("p", { className: "notice warn", textContent: "O verificador de conformidade barrou a mensagem; o caso iria para uma pessoa." }));
+    body.append(
+      el("p", {
+        className: "notice warn",
+        textContent: "O verificador de conformidade barrou a mensagem; o caso iria para uma pessoa.",
+      }),
+    );
   }
 
-  body.append(el("div", { className: "actions" },
-    el("a", { className: "button primary", href: d.links.chat, textContent: "Conversar no chat como este cliente" }),
-    el("a", { className: "button secondary", href: d.links.call, textContent: "Ligar como este cliente" })));
+  body.append(
+    el(
+      "div",
+      { className: "actions" },
+      el("a", {
+        className: "button primary",
+        href: d.links.chat,
+        textContent: "Conversar no chat como este cliente",
+      }),
+      el("a", {
+        className: "button secondary",
+        href: d.links.call,
+        textContent: "Ligar como este cliente",
+      }),
+    ),
+  );
 }
 
 async function openItem(invoiceId) {
@@ -329,18 +461,28 @@ async function openItem(invoiceId) {
   $("item-corpo").replaceChildren(el("p", { className: "notice", textContent: "Carregando…" }));
   if (!dialog.open) dialog.showModal();
   history.replaceState(null, "", "#" + encodeURIComponent(invoiceId));
+
   try {
-    const response = await fetch("/queue/" + encodeURIComponent(invoiceId), { headers: { Accept: "application/json" } });
+    const response = await fetch("/queue/" + encodeURIComponent(invoiceId), {
+      headers: { Accept: "application/json" },
+    });
     if (!response.ok) throw new Error(String(response.status));
     renderItem(await response.json());
   } catch {
-    $("item-corpo").replaceChildren(el("p", { className: "notice warn", textContent: "Não foi possível carregar os detalhes. Tente de novo." }));
+    $("item-corpo").replaceChildren(
+      el("p", {
+        className: "notice warn",
+        textContent: "Não foi possível carregar os detalhes. Tente de novo.",
+      }),
+    );
   }
 }
 
 $("item").addEventListener("close", () => history.replaceState(null, "", location.pathname));
 $("item-fechar").onclick = () => $("item").close();
-$("item").addEventListener("click", (event) => { if (event.target === $("item")) $("item").close(); });
+$("item").addEventListener("click", (event) => {
+  if (event.target === $("item")) $("item").close();
+});
 
 load();
 </script>
