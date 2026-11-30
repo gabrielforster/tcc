@@ -8,8 +8,15 @@
 <style>
 {{site_css}}
 
-.demos { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--rule); }
-.demos li { border-bottom: 1px solid var(--rule); }
+.demos {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border-top: 1px solid var(--rule);
+}
+.demos li {
+  border-bottom: 1px solid var(--rule);
+}
 .demos a {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -18,19 +25,59 @@
   color: var(--ink);
   text-decoration: none;
 }
-.demos a:hover strong { color: var(--teal); text-decoration: underline; text-underline-offset: 3px; }
-.demos strong { font-weight: 600; }
-.demos span { grid-column: 1; color: var(--ink-soft); }
-.demos .arrow { grid-column: 2; grid-row: 1 / span 2; align-self: center; color: var(--ink-soft); }
-.done { color: var(--ink-soft); font-size: 0.9rem; margin: 0 0 12px; }
+.demos a:hover strong {
+  color: var(--teal);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.demos strong {
+  font-weight: 600;
+}
+.demos span {
+  grid-column: 1;
+  color: var(--ink-soft);
+}
+.demos .arrow {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  color: var(--ink-soft);
+}
+.done {
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+  margin: 0 0 12px;
+}
 
-.disclaimer { margin-top: 40px; }
-.disclaimer h2 { margin-top: 0; }
-.disclaimer ol { padding-left: 1.2em; margin: 0; display: grid; gap: 12px; }
-.disclaimer li p { margin: 0; }
-.disclaimer li::marker { color: var(--ink-soft); }
-.ack { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
-.ack small { color: var(--ink-soft); flex-basis: 100%; }
+.disclaimer {
+  margin-top: 40px;
+}
+.disclaimer h2 {
+  margin-top: 0;
+}
+.disclaimer ol {
+  padding-left: 1.2em;
+  margin: 0;
+  display: grid;
+  gap: 12px;
+}
+.disclaimer li p {
+  margin: 0;
+}
+.disclaimer li::marker {
+  color: var(--ink-soft);
+}
+.ack {
+  margin-top: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+}
+.ack small {
+  color: var(--ink-soft);
+  flex-basis: 100%;
+}
 </style>
 </head>
 <body>
