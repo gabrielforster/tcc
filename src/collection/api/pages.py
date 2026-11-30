@@ -18,15 +18,10 @@ BANNER_TEXT = "Dados sintéticos — nenhum dado de valores, ou pessoas, reais"
 ACK_COOKIE = "aviso_lido"
 ACK_MAX_AGE = 60 * 60 * 24 * 30
 
-_BANNER = (
-    '<div class="banner" role="note" aria-label="Aviso permanente">'
-    f'<span class="banner-mark" aria-hidden="true">◆</span> {BANNER_TEXT}</div>'
-)
+_BANNER = f'<div class="banner" role="note" aria-label="Aviso permanente">{BANNER_TEXT}</div>'
 _MASTHEAD = (
-    '<header class="masthead"><a class="brand" href="/" aria-label="Página inicial">'
-    '<span class="brand-mark" aria-hidden="true">c</span>'
-    '<span class="brand-name">cobrança<em>assistida</em></span></a>'
-    '<span class="brand-tag">TCC · Católica SC</span></header>'
+    '<header class="masthead"><a class="brand" href="/">Cobrança assistida</a>'
+    '<span class="brand-tag">TCC · Engenharia de Software · Católica SC</span></header>'
 )
 
 
