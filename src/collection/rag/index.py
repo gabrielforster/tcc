@@ -1,17 +1,4 @@
-"""The vector index and retrieval.
-
-In-memory and exact: the corpus here is a company's collection policies, scripts and FAQ --
-hundreds of chunks, not millions -- so an approximate index would add operational weight
-and a recall penalty in exchange for speed nobody needs. Exact cosine similarity over a
-normalised matrix is one dot product, and it removes a whole class of "did the index lose
-this document" question from the evaluation.
-
-This is the evaluation-time index, not the serving path. Answers to customers are
-retrieved from the database by `PgVectorRetriever`, which is tenant-scoped, reads only
-current versions and withholds internal documents; this class has no notion of any of
-those. It stays because the evaluation harness needs a corpus-fitted baseline to compare
-that retriever against.
-"""
+"""Exact in-memory vector index, used for evaluation; serving uses `PgVectorRetriever`."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,8 +12,6 @@ from collection.rag.chunking import Chunk, chunk_text
 from collection.rag.documents import Document
 from collection.rag.embeddings import Embedder, get_embedder
 
-#: Retrieved passages below this similarity are not worth quoting back. Defined here, below
-#: both retrievers and the agent, so none of them has to import another to read it.
 MIN_RELEVANCE = 0.05
 TOP_K = 3
 
@@ -35,14 +20,13 @@ TOP_K = 3
 class Retrieved:
     chunk: Chunk
     score: float
-    #: Set by the database retriever so a retrieval record can cite the exact chunk and
-    #: version without a second query; the in-memory index has neither.
+    # Set only by the database retriever.
     chunk_id: UUID | None = None
     version_id: UUID | None = None
 
     @property
     def document_id(self) -> str:
-        """File-level id: CSV rows report the table they came from."""
+        # CSV rows report the file they came from.
         return self.chunk.metadata.get("parent_id", self.chunk.document_id)
 
     @property
@@ -56,7 +40,6 @@ class VectorIndex:
         self.chunks: list[Chunk] = []
         self._vectors: np.ndarray | None = None
 
-    # -------------------------------------------------------------------- building
     def add_documents(self, documents: list[Document], **chunking: Any) -> "VectorIndex":
         for document in documents:
             self.chunks.extend(
@@ -77,18 +60,15 @@ class VectorIndex:
         self._vectors = self.embedder.encode(texts)
         return self
 
-    # ------------------------------------------------------------------- searching
     def search(self, query: str, top_k: int = 5) -> list[Retrieved]:
         if self._vectors is None:
             raise RuntimeError("Index not built: call build() first.")
         query_vector = self.embedder.encode([query])[0]
-        # Vectors are unit-normalised, so the dot product is the cosine similarity.
         scores = self._vectors @ query_vector
         best = np.argsort(scores)[::-1][:top_k]
         return [Retrieved(chunk=self.chunks[i], score=float(scores[i])) for i in best]
 
     def search_documents(self, query: str, top_k: int = 5) -> list[str]:
-        """Distinct document ids behind the top chunks, best first."""
         seen: list[str] = []
         for hit in self.search(query, top_k=top_k * 3):
             if hit.document_id not in seen:
@@ -97,7 +77,6 @@ class VectorIndex:
                 break
         return seen
 
-    # ----------------------------------------------------------------- persistence
     def save(self, path: Path | str) -> Path:
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)

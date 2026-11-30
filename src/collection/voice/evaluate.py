@@ -1,29 +1,4 @@
-"""What recognition error costs the rest of the pipeline, measured one rate at a time.
-
-Every other evaluation in this project compares two arms on the same input. This one
-cannot: the control transcriber returns the reference transcript, so it scores perfectly
-by construction, and a real recogniser needs audio this repository does not and must not
-contain. So the question is turned around. Instead of asking how often recognition is
-wrong, the sweep fixes the error rate and asks what survives it:
-
-* **word error rate** -- the standard measure, reported so the corruption rate can be read
-  against published Whisper figures for pt-BR rather than taken on faith.
-* **intent agreement** -- how often the degraded transcript classifies the same way the
-  clean one does. Agreement rather than accuracy against the label, deliberately: the
-  lexical classifier is not perfect on clean text either, and charging its own errors to
-  the recogniser would overstate the damage. Agreement isolates what transcription broke.
-* **figure survival** -- the share of the amounts and instalment counts the customer
-  actually said that are still present and unaltered. This is the number the design turns
-  on.
-* **confirmation rate** -- how often the transcript carries a figure at all, and therefore
-  how often the read-back rule in `transcribe.needs_confirmation` would fire.
-
-The finding the sweep produces is the gap between the middle two columns. Intent is
-redundantly encoded -- a request to negotiate says so several ways in one sentence -- so it
-survives a great deal of corruption. A figure is encoded once, and when it breaks nothing
-downstream can tell. That asymmetry is why the agent confirms spoken amounts instead of
-acting on them.
-"""
+"""Sweep of recognition error rates against intent agreement and figure survival."""
 
 import json
 import random
@@ -39,13 +14,8 @@ from collection.config import settings
 from collection.voice.degrade import degrade
 from collection.voice.transcribe import spoken_figures
 
-#: Corruption rates to sweep. The top of the range is well past any usable recogniser; it
-#: is there so the curve shows where each measure finally breaks, not just that it holds.
 RATES = (0.0, 0.05, 0.10, 0.20, 0.30, 0.40)
 
-#: Degraded variants per message per rate. The corruption is random, so a single draw
-#: would report the luck of one seed; five is enough to stabilise the means on a set this
-#: size without the sweep becoming slow enough that nobody runs it.
 REPEATS = 5
 
 
@@ -81,7 +51,6 @@ def _fold(text: str) -> str:
 
 
 def _edits(reference: list[str], hypothesis: list[str]) -> int:
-    """Levenshtein distance, the usual two-row dynamic program."""
     if not reference:
         return len(hypothesis)
     previous = list(range(len(reference) + 1))
@@ -96,12 +65,7 @@ def _edits(reference: list[str], hypothesis: list[str]) -> int:
 
 
 def wer(reference: str, hypothesis: str) -> float:
-    """Word error rate, accent-folded.
-
-    Folded because the downstream classifier and retriever both fold: counting `divida`
-    against `dívida` as an error would report a failure the system does not actually
-    experience.
-    """
+    # Accent-folded, as the classifier and retriever are.
     words = _fold(reference).split()
     if not words:
         return 0.0
@@ -116,12 +80,7 @@ def cer(reference: str, hypothesis: str) -> float:
 
 
 def figure_survival(expected: list[str], hypothesis: str) -> float:
-    """Share of the figures the customer actually said that are still intact.
-
-    A figure counts as surviving only if it appears as a whole token in the transcript.
-    Substring matching would score `dez` as surviving inside `dezoito`, which is precisely
-    the confusion the measure is meant to catch.
-    """
+    # Whole tokens only: `dez` must not survive inside `dezoito`.
     if not expected:
         return 1.0
     heard = set(_fold(hypothesis).split())
@@ -162,7 +121,6 @@ def run(
     seed: int = 42,
     classifier: IntentClassifier | None = None,
 ) -> RateScores:
-    """Degrade every message `repeats` times at this rate and score what came through."""
     classifier = classifier or IntentClassifier()
     clean = {message.id: classifier.classify(message.text).intent for message in messages}
 
@@ -178,8 +136,6 @@ def run(
     draws = 1 if rate <= 0 else repeats
     for message in messages:
         for draw in range(draws):
-            # Seeded per message and per draw: the same sweep run twice reports the same
-            # numbers, which is the minimum for a figure that goes in the paper.
             rng = random.Random(f"{seed}:{message.id}:{rate}:{draw}")  # noqa: S311  reproducible
             heard = degrade(message.text, rate, rng)
             intent = classifier.classify(heard).intent
@@ -189,9 +145,6 @@ def run(
             agreements.append(float(intent == clean[message.id]))
             accuracies.append(float(str(intent) == message.intent))
             unknowns.append(float(intent is Intent.UNKNOWN))
-            # Only messages that carry a figure count towards survival. Including the
-            # ones that do not would score them a trivial 1.0 and dilute the measure
-            # towards the figure the design is trying not to be reassured by.
             if message.figures:
                 survivals.append(figure_survival(message.figures, heard))
             confirmations.append(float(bool(spoken_figures(heard))))
@@ -222,13 +175,10 @@ def sweep(
 
 
 def write_report(table: pd.DataFrame, results: list[RateScores], path: Path | str) -> str:
-    """Write the sweep, then say plainly what it implies for the agent."""
     path = Path(path)
     control = results[0]
     worst = results[-1]
-    # The row a usable recogniser actually sits near: published pt-BR word error rates for
-    # a small Whisper checkpoint are in this region, so it is the honest place to read the
-    # gap between what survives and what does not.
+    # Published pt-BR WER for a small Whisper checkpoint is around 0.10.
     realistic = min(results[1:], key=lambda r: abs(r.wer - 0.10)) if len(results) > 1 else control
     lines = [
         "# Voice transcription: what recognition error costs downstream",

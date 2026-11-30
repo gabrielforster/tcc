@@ -1,10 +1,3 @@
-"""An escalated thread has an owner and an exit.
-
-The agent hands a conversation over by escalating it. Until an operator takes it, it
-belongs to the queue; once one does, it belongs to them by name; and resolving it is what
-finally closes it. These pin that chain, and the refusals that keep `holder` honest.
-"""
-
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -85,7 +78,6 @@ def test_the_queue_is_the_escalated_threads_nobody_has_taken(db):
 
 
 def test_the_queue_is_oldest_first(db):
-    """It is a queue. Whoever has waited longest is answered first."""
     scope = _scope(db)
     now = datetime.now(UTC)
     newer = _thread(scope, opened_at=now - timedelta(minutes=5))
@@ -129,7 +121,6 @@ def test_claiming_a_thread_someone_else_holds_is_refused_and_names_them(db):
 
 
 def test_reclaiming_a_thread_you_already_hold_is_not_an_error(db):
-    """Running the command twice is not a conflict with yourself."""
     scope = _scope(db)
     _operator(scope, ANA)
     thread = _thread(scope)
@@ -141,7 +132,6 @@ def test_reclaiming_a_thread_you_already_hold_is_not_an_error(db):
 
 
 def test_an_open_thread_cannot_be_claimed(db):
-    """The agent is answering it. Taking it over is what escalation is for."""
     scope = _scope(db)
     _operator(scope, ANA)
     thread = _thread(scope, state=ConversationState.OPEN, holder=AGENT)
@@ -163,7 +153,6 @@ def test_an_unknown_operator_cannot_claim(db):
 
 
 def test_a_deactivated_operator_cannot_claim(db):
-    """Someone who has left the company is not someone a case may be assigned to."""
     scope = _scope(db)
     _operator(scope, ANA, active=False)
     thread = _thread(scope)
@@ -206,13 +195,10 @@ def test_resolving_closes_the_thread_and_keeps_who_handled_it(db):
 
     assert thread.state is ConversationState.CLOSED
     assert thread.closed_at is not None
-    # The record of who handled it survives the closing: it is the answer to "who dealt
-    # with this customer", which a closed thread is exactly what you ask it of.
     assert thread.holder == ANA
 
 
 def test_a_thread_still_in_the_queue_can_be_resolved(db):
-    """Not every escalation needs a claim first -- some are answered off-channel."""
     scope = _scope(db)
     thread = _thread(scope)
 

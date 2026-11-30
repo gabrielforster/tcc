@@ -1,16 +1,3 @@
-"""The LLM responder, the prompt it builds and the faithfulness it is held to.
-
-No test here touches the network. The provider sits behind `LLMClient`, so a scripted
-client gives exact control over what the "model" says — which is what makes it possible to
-test the cases that matter and cannot be summoned on demand from a real model: the
-invented interest rate, the citation of a document that was never retrieved, the API
-falling over mid-conversation.
-
-The emphasis is the same as `test_responsive.py`: a collection system that invents an
-instalment plan does more damage than one that hands over, so the refusal, fallback and
-hallucination-detection paths get more tests than the happy path.
-"""
-
 import pathlib
 
 import pytest
@@ -48,11 +35,9 @@ def scripted(*replies: str) -> ScriptedClient:
     return ScriptedClient(replies=list(replies))
 
 
-# ---------------------------------------------------------------------- prompt
 def test_the_prompt_carries_the_retrieved_passages(passages):
     prompt = build_user_prompt("posso parcelar?", Intent.NEGOTIATION, passages)
     for hit in passages:
-        # Whitespace is collapsed when formatting, so compare on the first words.
         opening = " ".join(hit.text.split()[:6])
         assert opening in prompt
         assert hit.document_id in prompt
@@ -68,7 +53,6 @@ def test_the_system_prompt_states_the_legal_prohibitions():
         assert prohibition in SYSTEM_PROMPT
 
 
-# ------------------------------------------------------------------- responder
 def test_an_answer_is_returned_and_tagged_with_its_responder(passages):
     responder = LLMResponder(client=scripted("Você pode parcelar.\nFonte: faq.md"))
     answer = responder.respond("posso parcelar?", Intent.NEGOTIATION, passages)
@@ -102,8 +86,6 @@ def test_a_refusal_is_not_grounded_and_reaches_a_human(passages, reply):
 
 
 def test_generation_failure_falls_back_to_the_template(passages):
-    # An empty scripted client raises LLMError on the first call, standing in for an
-    # expired key, a rate limit or a timeout.
     responder = LLMResponder(client=scripted())
     answer = responder.respond("posso parcelar?", Intent.NEGOTIATION, passages)
     assert answer.grounded, "the customer should still get an answer"
@@ -135,7 +117,6 @@ def test_the_agent_escalates_a_refusal(index):
     assert produced[0].payload["reason"] == "no_grounding"
 
 
-# ---------------------------------------------------------------- faithfulness
 def test_a_quoted_answer_is_faithful(passages):
     quoted = " ".join(passages[0].text.split()[:40])
     scores = faith.evaluate(f"{quoted}\nFonte: {passages[0].document_id}", passages)
@@ -173,12 +154,12 @@ def test_an_answer_with_no_passages_supports_nothing():
 @pytest.mark.parametrize(
     ("raw", "expected"),
     [
-        ("1.234,56", "1234.56"),  # pt-BR grouping and decimal
-        ("1234.56", "1234.56"),  # en decimal
-        ("1.234", "1234"),  # grouping, not a decimal
-        ("1.5", "1.5"),  # a decimal, not grouping
+        ("1.234,56", "1234.56"),
+        ("1234.56", "1234.56"),
+        ("1.234", "1234"),
+        ("1.5", "1.5"),
         ("6", "6"),
-        ("45,", "45"),  # trailing punctuation
+        ("45,", "45"),
     ],
 )
 def test_numbers_are_normalised_before_matching(raw, expected):
@@ -186,7 +167,6 @@ def test_numbers_are_normalised_before_matching(raw, expected):
 
 
 def test_formatting_alone_is_not_a_hallucination(index):
-    """`1.234,56` and `1234.56` are one figure, and reporting two would be noise."""
     passages = index.search("qual o valor minimo da parcela?", top_k=3)
     supported = {n for hit in passages for n in faith.numbers_in(hit.text)}
     assert supported, "the retrieved passages carry no figures to rewrite"
@@ -197,8 +177,6 @@ def test_formatting_alone_is_not_a_hallucination(index):
 
 
 def test_the_citation_line_is_not_scored_as_a_claim(passages):
-    # "Fonte: tabela-de-parcelamento.csv" is evidence; scoring it as prose would punish
-    # an answer for citing correctly.
     assert faith.sentences_in("Pode parcelar sim.\nFonte: faq.md") == ["Pode parcelar sim."]
     assert faith.citations_in("Pode parcelar sim.\nFonte: faq.md, outro.md") == [
         "faq.md",
@@ -206,7 +184,6 @@ def test_the_citation_line_is_not_scored_as_a_claim(passages):
     ]
 
 
-# ------------------------------------------------------------------ evaluation
 def test_the_template_arm_runs_without_a_key(index, questions):
     scores = run(index, questions[:5], responder="template")
     assert scores.questions == 5
@@ -215,14 +192,11 @@ def test_the_template_arm_runs_without_a_key(index, questions):
 
 
 def test_the_template_arm_never_hallucinates(index, questions):
-    """The ceiling the LLM is measured against: quoting cannot invent."""
     scores = run(index, questions, responder=TemplateResponder())
     assert scores.faithful_rate == 1.0
 
 
 def test_each_question_is_answered_under_its_own_customer_id(index, questions):
-    # Shared ids would trip the "three unclear messages" rule partway through a run and
-    # attribute the escalations to the responder.
     scores = run(index, questions, responder="template")
     reasons = {record.escalated for record in scores.records}
     assert reasons != {True}, "every question escalated: the unclear counter leaked"
@@ -249,7 +223,6 @@ def test_the_report_names_the_fallbacks(index, questions, tmp_path):
     assert "fell back to the template responder" in text
 
 
-# ---------------------------------------------------------------------- client
 def test_an_unknown_provider_is_rejected():
     with pytest.raises(ValueError, match="Unknown LLM provider"):
         get_client("gpt-3-but-local")
@@ -265,8 +238,6 @@ def test_the_anthropic_client_without_a_key_raises_a_wrapped_error(monkeypatch):
 
 
 class _FakeAnthropic:
-    """Stands in for the SDK's client: records the request and returns a canned response."""
-
     requests: list[dict] = []
     raises: Exception | None = None
 
@@ -280,7 +251,6 @@ class _FakeAnthropic:
             raise type(self).raises
         from types import SimpleNamespace as Reply
 
-        # A leading space, a non-text block and an empty one: only the text survives, trimmed.
         content = [
             Reply(type="text", text=" Os juros são de 1% ao mês."),
             Reply(type="tool_use"),
@@ -350,8 +320,6 @@ class _FakeResponse:
 
 
 class _FakeSession:
-    """Stands in for `requests.Session`: records the request, returns a prepared reply."""
-
     def __init__(self, response=None, error: Exception | None = None) -> None:
         self.response = response
         self.error = error
@@ -392,7 +360,6 @@ def test_the_openai_client_sends_one_deterministic_chat_request():
     ]
     assert request["json"]["temperature"] == 0.0
     assert request["json"]["max_tokens"] == 512
-    # A local server needs no key, so none is sent.
     assert "Authorization" not in request["headers"]
     assert completion.text == "Pode sim."
     assert (completion.input_tokens, completion.output_tokens) == (120, 30)

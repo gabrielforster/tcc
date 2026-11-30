@@ -1,13 +1,4 @@
-"""The models under comparison and how each one handles class imbalance.
-
-The schedule asks for algorithms of increasing complexity, and for imbalance to be treated
-either by resampling (SMOTE) or by weighting. Both are here as explicit, comparable
-candidates rather than a single pre-chosen configuration, so the paper can report what the
-comparison actually showed instead of asserting a choice.
-
-Every candidate is a full pipeline: preprocessing is fitted inside each cross-validation
-fold, never once over the whole training set, so fold statistics cannot leak.
-"""
+"""The models under comparison and how each one handles class imbalance."""
 
 from dataclasses import dataclass, field
 from typing import Any
@@ -39,8 +30,7 @@ class Candidate:
     def build(self, preprocessor: ColumnTransformer) -> Pipeline:
         steps = [("preprocess", preprocessor)]
         if self.imbalance == "smote":
-            # SMOTE has to run after encoding and only on training folds, which is exactly
-            # what imblearn's pipeline guarantees and a plain sklearn one does not.
+            # SMOTE only on encoded training folds, which imblearn's pipeline guarantees.
             steps.append(("smote", SMOTE(random_state=SEED)))
             steps.append(("model", self.estimator))
             return ImbPipeline(steps)

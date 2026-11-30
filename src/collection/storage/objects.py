@@ -1,31 +1,4 @@
-"""Files in object storage, each with a row that says what it is.
-
-Nothing the application depends on may live on disk; a local path is a development
-convenience. This is the store the pipeline's frames, models and metrics go to.
-
-Keys are `tenants/<tenant_id>/<kind>/<name>` or `platform/<kind>/<name>`. The prefix is
-fixed by who the store serves, never by the caller: `put` composes the key from a `kind`
-and a `name` that are each validated to be a single plain path segment, and `get` and
-`exists` take a full key and refuse any that is not under this store's own prefix. A
-tenant's store therefore cannot be pointed at another tenant's data by any argument --
-`..`, a leading `/`, an empty segment or another tenant's whole key all fail before a
-request is made. A scope-less store serves the platform prefix only.
-
-The bytes are written before the row, so a row never promises a file that is not there.
-That is not the same as the two always agreeing: a first `put` that fails after the upload
-leaves an orphan object (a few bytes), and a re-`put` that fails after overwriting leaves
-the old row describing the previous size and content type. Everything that can be checked
-deterministically (segment shape, column lengths) is checked before the upload, so what
-remains is a database outage mid-call.
-
-`ObjectStoreError` wraps every backend failure for the reason `LLMError` does: callers
-decide what a missing or unreachable file means (fall back, retry, fail the request), and
-cannot if each failure is a different botocore type. The bucket is created on first use
-because a fresh MinIO has none. MinIO's image has no healthcheck, so readiness is not
-assumed: the client retries its first calls instead. Database errors are not wrapped:
-they propagate as SQLAlchemy raised them, because the row lives in the caller's
-transaction and the caller owns that failure.
-"""
+"""Files in object storage, each with a row that says what it is."""
 
 import uuid
 from typing import Any
@@ -61,14 +34,7 @@ def _segment(value: str, what: str) -> str:
 
 
 def s3_client(endpoint_url: str | None = None) -> Any:
-    """A client for the configured store: MinIO when an endpoint is set, AWS S3 when not.
-
-    Empty settings become `None` rather than being passed through, because `None` is what
-    tells boto3 to look further: no endpoint is the regional AWS endpoint, and no keys is
-    the default credential chain (environment, then the instance role). An empty string
-    would be taken literally instead and fail to sign. Path-style addressing is what MinIO
-    needs; AWS gets boto3's own choice, virtual-hosted, which every new bucket supports.
-    """
+    """A client for the configured store: MinIO when an endpoint is set, AWS S3 when not."""
     endpoint = endpoint_url or settings.s3_endpoint_url or None
     return boto3.client(
         "s3",
@@ -94,8 +60,7 @@ class ObjectStore:
         endpoint_url: str | None = None,
         session: Session | None = None,
     ) -> None:
-        """`session` is only for the platform store, to write its rows in a caller's
-        transaction; without it a platform write opens and commits its own."""
+        """`session` lets the platform store write inside a caller's transaction."""
         self.scope = scope
         self.bucket = bucket or settings.s3_bucket
         self.prefix = f"tenants/{scope.tenant_id}/" if scope is not None else PLATFORM_PREFIX
@@ -104,13 +69,7 @@ class ObjectStore:
         self._bucket_ready = False
 
     def put(self, name: str, data: bytes, *, kind: str, content_type: str) -> StoredObject:
-        """Store `data` as `<prefix><kind>/<name>` and return the row describing it.
-
-        The object is written first and the row second, so a failure between them can
-        leave an orphan object (first put) or a row describing the previous version
-        (re-put). Invalid arguments are refused before anything is written; database
-        errors propagate unwrapped.
-        """
+        """Store `data` as `<prefix><kind>/<name>` and return the row describing it."""
         full_key = f"{self.prefix}{_segment(kind, 'kind')}/{_segment(name, 'name')}"
         if len(kind) > 64 or len(content_type) > 255 or len(full_key) > 1024:
             raise ObjectStoreError("kind, content_type or key is longer than the row can hold")
@@ -130,8 +89,7 @@ class ObjectStore:
         return self._call(response["Body"].read)
 
     def exists(self, key: str) -> bool:
-        """Whether the key is present. A key outside this store's prefix raises: that is a
-        caller bug or a probe, not an absence."""
+        """Whether the key is present."""
         try:
             self._client.head_object(Bucket=self._ensure_bucket(), Key=self._own(key))
         except ClientError as exc:
@@ -170,7 +128,7 @@ class ObjectStore:
                 try:
                     self._client.create_bucket(Bucket=self.bucket)
                 except ClientError as created:
-                    # Another process won the race to create it, which is what we wanted.
+                    # Lost a creation race to another process.
                     code = created.response.get("Error", {}).get("Code")
                     if code not in ("BucketAlreadyOwnedByYou", "BucketAlreadyExists"):
                         raise ObjectStoreError(str(created)) from created

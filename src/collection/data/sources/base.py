@@ -1,8 +1,4 @@
-"""Contract between data sources and the rest of the pipeline.
-
-Swapping the synthetic generator for the real ERP extraction means implementing this
-interface; nothing downstream (anonymization, EDA, features, models) has to change.
-"""
+"""Contract between data sources and the rest of the pipeline."""
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
@@ -16,13 +12,7 @@ ALL_TABLES = frozenset({"customers", "invoices", "collection_events", "agreement
 
 @dataclass
 class RawDataset:
-    """The four domain tables, still carrying personal data.
-
-    A source is not required to fill all four. Public datasets only cover part of the
-    domain -- Home Credit has receivables but no collection contacts, Bank Marketing the
-    other way around -- so `provides` declares which tables carry data. Tables outside it
-    must still exist with the right columns, just empty, and validation skips them.
-    """
+    """The four domain tables, still carrying personal data."""
 
     customers: pd.DataFrame
     invoices: pd.DataFrame
@@ -67,7 +57,7 @@ class RawDataset:
 
 class DataSource(ABC):
     name: str
-    #: Domain tables this source populates. Sources covering the whole domain keep the default.
+    #: Domain tables this source populates.
     provides: frozenset[str] = ALL_TABLES
 
     @abstractmethod

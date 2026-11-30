@@ -9,9 +9,7 @@ terraform {
     }
   }
 
-  # The bucket is created by infra/bootstrap. Literal because backend blocks cannot read
-  # variables; keep it equal to bootstrap's `state_bucket_name`. The CI roles can read and
-  # write this key (and its .tflock) and nothing else in the bucket.
+  # Backend blocks cannot read variables; keep equal to bootstrap's `state_bucket_name`.
   backend "s3" {
     bucket       = "tcc-tfstate-gabrielforster"
     key          = "app/terraform.tfstate"

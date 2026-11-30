@@ -1,15 +1,6 @@
-# Permissions boundary for every role infra/app creates (today: the EC2 instance role).
-#
-# Why it exists: tcc-ci-apply must be able to create the instance role and give it
-# policies, and "may create roles and attach policies" is, unbounded, a path to admin --
-# CI could mint a role with AdministratorAccess and hand it to an instance. The apply role
-# may only create roles that carry THIS boundary (iam_apply.tf), and a boundary is a
-# ceiling: whatever is attached to such a role, it can never do more than what is listed
-# here. It lives in bootstrap, outside CI's write reach, so CI cannot raise its own ceiling.
-#
-# The ceiling is exactly what the instance needs: the app bucket, the /tcc/* parameters,
-# and what the SSM agent needs to register and run commands (AmazonSSMManagedInstanceCore,
-# minus its account-wide ssm:GetParameter*).
+# Ceiling for every role infra/app creates, so tcc-ci-apply cannot mint an admin role.
+# Lives here, outside CI's write reach. SsmAgent is AmazonSSMManagedInstanceCore minus
+# its account-wide ssm:GetParameter*.
 data "aws_iam_policy_document" "app_boundary" {
   statement {
     sid       = "AppBucketList"
@@ -79,8 +70,7 @@ data "aws_iam_policy_document" "app_boundary" {
 }
 
 resource "aws_iam_policy" "app_boundary" {
-  # Deliberately NOT under the tcc-app- prefix: the apply role manages tcc-app-* IAM
-  # objects, and must not be able to touch its own ceiling.
+  # Not tcc-app-*: the apply role must not be able to touch its own ceiling.
   name        = "tcc-permissions-boundary"
   description = "Ceiling for roles created by infra/app (tcc-ci-apply may only create roles carrying it)."
   policy      = data.aws_iam_policy_document.app_boundary.json

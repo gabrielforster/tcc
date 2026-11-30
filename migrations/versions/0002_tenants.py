@@ -1,8 +1,5 @@
 """Create the tenants table.
 
-The root every tenant-owned table points at. The state column is a native enum so the
-database also refuses a state the lifecycle does not know.
-
 Revision ID: 0002
 Revises: 0001
 Create Date: 2026-10-30

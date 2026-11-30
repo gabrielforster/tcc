@@ -1,23 +1,6 @@
-"""The active (proactive) agent: decides whether and how to contact, and records why.
+"""Proactive agent: policy gate, channel choice, composition, then a compliance gate.
 
-It replaces the stub of the same role. Its job is narrow on purpose:
-
-1. take an overdue or risk event;
-2. ask the rules engine whether contact is permitted right now;
-3. if it is, choose a channel for the delinquency stage, **write the message**, check it,
-   and emit `contact_scheduled` carrying the text that would be sent;
-4. if it is not, emit `suppressed` carrying the reason and, where known, when the attempt
-   would become allowed.
-
-A blocked attempt produces an event rather than silence, so a customer never contacted
-still has a record explaining why -- which is what makes the rules auditable rather than
-merely present.
-
-Step 3 has a gate of its own. A composed message is checked against its brief
-(`outreach/compliance.py`) *before* it is scheduled, and a message that fails goes to a
-person as `escalated_to_human` instead of going out. Putting the check here rather than in
-the composer is deliberate: the composer is the thing under test, and a component that
-grades its own output cannot be compared against an alternative.
+The compliance check lives here, not in the composer, so composers can be compared.
 """
 
 from collections.abc import Callable
@@ -32,7 +15,6 @@ from collection.outreach.compose import Composer, TemplateComposer
 from collection.rules.policy import ContactHistory, ContactPolicy
 from collection.telemetry import COMPLIANCE_CHECKS, COMPLIANCE_VIOLATIONS
 
-#: Channel by delinquency stage. Cheap and unobtrusive first, costly and direct last.
 CHANNEL_BY_STAGE = {
     "pre_due": "chat",
     "1-7": "chat",
@@ -49,11 +31,7 @@ def _no_history(customer_id: str, invoice_id: str | None) -> ContactHistory:
 
 
 def _measure(compliance: Compliance, composer: str, channel: str) -> None:
-    """Count the gate's verdict, and each kind of violation it found.
-
-    The kind, not the violation: `invented:1500` names an amount, and the amount is the
-    customer's. `invented` is enough to see which composer makes figures up.
-    """
+    # Label by violation kind only; the full violation can name the customer's amount.
     labels = {"composer": composer, "channel": channel}
     outcome = "sendable" if compliance.sendable else "blocked"
     COMPLIANCE_CHECKS.add(1, {**labels, "outcome": outcome})
@@ -75,8 +53,6 @@ class ProactiveAgent(Agent):
         self.policy = policy or ContactPolicy()
         self.history = history
         self.clock = clock
-        # The template composer by default: the arm that needs no API key, so the demo,
-        # the tests and CI all exercise the whole path without one.
         self.composer = composer or TemplateComposer()
 
     def handle(self, event: Event) -> list[Event]:

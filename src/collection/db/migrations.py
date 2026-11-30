@@ -1,9 +1,4 @@
-"""One way to build the Alembic Config, shared by the CLI and the test fixtures.
-
-Alembic stores options in a ConfigParser, where `%` starts an interpolation, so a URL
-with a percent-encoded password has to be escaped on the way in. Doing it here means no
-caller can forget.
-"""
+"""One way to build the Alembic Config, shared by the CLI and the test fixtures."""
 
 from alembic.config import Config
 

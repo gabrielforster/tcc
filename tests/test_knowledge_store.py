@@ -93,7 +93,6 @@ def test_editing_creates_version_two_and_leaves_version_one_addressable(db):
     assert one.id != two.id
     document = scope.all(KnowledgeDocument)[0]
     assert document.current_version_id == two.id
-    # Version one is untouched: same body, same hash, still reachable by its id.
     kept = scope.get(KnowledgeVersion, one.id)
     assert kept is not None
     assert kept.body == BODY
@@ -158,7 +157,6 @@ def test_the_audience_defaults_to_customer_and_internal_is_kept(db):
 
 @pytest.mark.db
 def test_republishing_an_unchanged_body_still_applies_a_new_audience(db):
-    """Marking a document internal must not be swallowed because its text did not change."""
     scope = _scope(db)
     first = _publish(scope)
     again = _publish(scope, audience=Audience.INTERNAL)
@@ -185,14 +183,11 @@ def test_migration_0004_matches_the_models(db_engine):
     knowledge = {"knowledge_documents", "knowledge_versions", "knowledge_chunks"}
 
     def include(obj, name, type_, reflected, compare_to):
-        # Other tests register throwaway models on the same metadata; only ours are checked.
         return name in knowledge if type_ == "table" else True
 
     with db_engine.connect() as conn:
         context = MigrationContext.configure(conn, opts={"include_object": include})
         diff = compare_metadata(context, Base.metadata)
-    # Tables of other revisions that this process did not register are out of scope too, so
-    # keep only the differences that touch ours.
     ours = [d for d in diff if knowledge & set(re.findall(r"knowledge_\w+", repr(d)))]
     assert ours == []
 

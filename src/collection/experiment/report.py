@@ -1,10 +1,4 @@
-"""Turn replications into the tables of docs/experiment-results.md, and one chart.
-
-The document has a hand-written part (what the numbers mean, and what they cannot mean)
-and a generated part. Only the generated part is rewritten: it sits between two markers,
-so re-running the experiment refreshes the tables without erasing the reading of them. A
-reading that no longer matches its tables is then visible in a diff, which is the point.
-"""
+"""Turn replications into the tables of docs/experiment-results.md, and one chart."""
 
 from datetime import date
 from pathlib import Path

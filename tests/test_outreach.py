@@ -1,14 +1,3 @@
-"""Outbound composition: the offer, the message, and what may not be in it.
-
-The theme here is the inverse of the responsive tests. Inbound, the risk is answering
-badly a question somebody asked. Outbound, the risk is writing at all -- to someone who
-did not ask, about money, under a statute that regulates exactly that. So most of these
-tests are about what a message must not contain, and the sharpest one is the property in
-`test_the_template_arm_is_compliant_on_every_labelled_brief`: the control arm fills slots,
-so it cannot invent a figure or pick a threatening word, and a failure there means the
-checker is wrong before the composer is.
-"""
-
 from dataclasses import replace
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -49,11 +38,7 @@ def brief() -> Brief:
     )
 
 
-# ------------------------------------------------------------------ the offer
-
-
 def test_terms_come_from_the_instalment_table_not_from_python() -> None:
-    """The offer and the FAQ answer must not be able to drift apart."""
     terms = load_terms()
     assert terms["8-30"].max_instalments == 6
     assert terms["8-30"].discount_percent == 10
@@ -78,9 +63,6 @@ def test_the_instalment_floor_binds_before_the_table_does() -> None:
     assert small.terms.max_instalments == 12
     assert small.instalments == 4
     assert 230.0 / small.instalments >= MIN_INSTALMENT_BRL
-
-
-# ------------------------------------------------------- the template control
 
 
 def test_the_template_arm_is_compliant_on_every_labelled_brief(briefs: list[Brief]) -> None:
@@ -114,7 +96,6 @@ def test_sms_gets_the_short_template_and_fits_one_segment() -> None:
     whatsapp = composer.compose(long)
     assert len(sms.text) <= LENGTH_CAP["sms"]
     assert len(whatsapp.text) > LENGTH_CAP["sms"]
-    # The cap takes the greeting first: the three disclosures are not negotiable.
     assert AUTOMATED_MARKER in sms.text and OPT_OUT_TOKEN in sms.text
     assert "Rafael" not in sms.text
 
@@ -124,9 +105,6 @@ def test_no_message_exceeds_its_own_channel_cap(briefs: list[Brief]) -> None:
     for item in briefs:
         message = composer.compose(item)
         assert len(message.text) <= LENGTH_CAP[item.channel], item.customer_id
-
-
-# --------------------------------------------------------------- the checker
 
 
 def test_an_invented_figure_is_caught(brief: Brief) -> None:
@@ -162,7 +140,6 @@ def test_a_message_without_the_opt_out_is_not_sendable(brief: Brief) -> None:
 
 
 def test_the_comparison_row_counts_each_kind_of_violation(brief: Brief) -> None:
-    """The evaluation tables are built from this row, so each count must be the real one."""
     text = f"Vamos protocolar uma ação judicial por R$ 97,30. {OPT_OUT_TOKEN}"
     result = check(text, brief)
     row = result.as_row()
@@ -184,7 +161,6 @@ def test_an_offer_beyond_the_stage_is_caught_even_when_the_digits_are_legitimate
 
 
 def test_length_is_a_flaw_but_not_a_legal_one(brief: Brief) -> None:
-    """A long message is bad service; it is not a reason to refuse to send it."""
     composed = TemplateComposer().compose(brief)
     long = OutboundMessage(
         text=composed.text + " " + "palavra " * 60,
@@ -196,9 +172,6 @@ def test_length_is_a_flaw_but_not_a_legal_one(brief: Brief) -> None:
     assert result.too_long
     assert not result.compliant
     assert result.sendable
-
-
-# -------------------------------------------------------------- the LLM arm
 
 
 class _Boom:
@@ -228,7 +201,6 @@ def test_the_model_is_handed_the_brief_and_nothing_else(brief: Brief) -> None:
     assert "FATOS:" in user
     assert "R$ 1.250,00" in user
     assert "8 a 30 dias" in user
-    # Nothing about other customers, other invoices or the knowledge base.
     assert "cus_" not in user
 
 
@@ -245,9 +217,6 @@ def test_an_empty_completion_falls_back_rather_than_sending_nothing(brief: Brief
     assert message.text
 
 
-# ------------------------------------------------------------- the agent gate
-
-
 class _Reckless(Composer):
     name = "reckless"
 
@@ -260,8 +229,6 @@ class _Reckless(Composer):
         )
 
 
-#: A weekday morning inside the permitted contact window, so the rules engine allows the
-#: attempt and these tests are about composition rather than about the clock.
 BUSINESS_HOURS = datetime(2026, 9, 10, 10, 30, tzinfo=ZoneInfo("America/Sao_Paulo"))
 
 
@@ -298,7 +265,6 @@ def test_a_non_compliant_message_is_escalated_instead_of_scheduled() -> None:
 
 
 def test_the_message_is_written_only_after_the_rules_allow_the_contact() -> None:
-    """A suppressed contact must not even compose: the cheapest way to not send it."""
     from collection.rules.policy import ContactHistory
 
     agent = _agent(
@@ -307,9 +273,6 @@ def test_the_message_is_written_only_after_the_rules_allow_the_contact() -> None
     )
     produced = agent.handle(_overdue())
     assert [event.type for event in produced] == [EventType.SUPPRESSED]
-
-
-# ------------------------------------------------------------- the comparison
 
 
 def test_identical_messages_score_zero_distinctness() -> None:
@@ -354,7 +317,6 @@ def test_stages_route_to_delivery_channels_that_exist() -> None:
 
 
 def test_an_unknown_channel_does_not_crash_composition() -> None:
-    """The fallback falls back to a key that exists, not to a retired name."""
     brief = replace(load_briefs()[0], channel="carrier_pigeon")
     result = check(TemplateComposer().compose(brief).text, brief)
     assert result.length_cap == LENGTH_CAP["chat"]

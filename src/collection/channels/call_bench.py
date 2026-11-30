@@ -1,25 +1,4 @@
-"""The turn-time budget: where a call's silence between two speakers goes.
-
-Measured, per spec decision 8, on synthesised speech rather than recordings: the customer's
-lines in `knowledge/voice-messages.json` are spoken by a second Piper voice, so anyone with
-the `call` and `voice` extras can reproduce the table and the repository holds no
-customer-shaped audio. Each line is answered on a fresh call -- a dispute or an opt-out
-ends the call it is said on, and the next line must not inherit that.
-
-Two modes, and they answer different questions:
-
-* **Pipeline** (default) runs the stages in this process, in order, and times each:
-  endpointing (the hangover the endpointer waited, read off the audio clock), local
-  Whisper, the agent through the orchestrator, and the synthesiser's first chunk. It says
-  which stage to attack.
-* **Live** (`--live`) puts the same lines through a real LiveKit room: a bot participant
-  publishes the speech over WebRTC and listens for the agent's first audible frame. Its
-  end-to-end number includes what the pipeline cannot see -- Opus encoding, the jitter
-  buffer, the room hop, playout -- and is the one a caller would feel.
-
-Synthesised speech is cleaner than a person on a headset, so the recognition term here is
-a floor, not an estimate; `docs/voice-call.md` says so beside the table.
-"""
+"""Turn-time benchmark for the voice call, in-process (pipeline) or over LiveKit (live)."""
 
 import asyncio
 import os
@@ -50,7 +29,6 @@ from collection.voice.speak import (
 RATE = 16_000
 LEAD_SILENCE_S = 0.3
 TAIL_SILENCE_S = 1.5
-#: An agent frame louder than this, after the customer stopped, is the reply arriving.
 AUDIBLE_DBFS = -50.0
 
 
@@ -68,10 +46,8 @@ class BenchRow:
     stt_ms: float = 0.0
     agent_ms: float = 0.0
     tts_first_audio_ms: float = 0.0
-    #: How long the spoken reply lasts. Pipeline mode only: it synthesises the whole reply.
     reply_s: float | None = None
     reply_words: int | None = None
-    #: Live mode only: end of the bot's speech to the first audible agent frame.
     live_ms: float | None = None
     notes: list[str] = field(default_factory=list)
 
@@ -81,7 +57,6 @@ class BenchRow:
 
 
 def speak_as_customer(voice: Synthesizer, text: str) -> bytes:
-    """The line as 16 kHz mono PCM, with a little silence before and after it."""
     chunks = list(voice.synthesize(text))
     speech = b"".join(resample(c.pcm, c.sample_rate, RATE) for c in chunks)
     return (
@@ -90,20 +65,13 @@ def speak_as_customer(voice: Synthesizer, text: str) -> bytes:
 
 
 def spoken_wer(reference: str, transcript: str) -> float:
-    """Word error rate with punctuation removed from the transcript first.
-
-    Whisper punctuates and the labelled references do not, so "boleto." against "boleto"
-    would count as a miss the classifier -- which tokenises on words -- never experiences.
-    Digits are left alone on purpose: "6" for "seis" is a real difference downstream,
-    because the figure read-back and the instalment parser see it.
-    """
+    # Whisper punctuates and the references do not. Digits stay: "6" vs "seis" matters downstream.
     if not transcript:
         return 1.0
     return wer(reference, re.sub(r"[^\w\s]", " ", transcript))
 
 
 def trailing_silence_s(pcm: bytes, rate: int) -> float:
-    """Seconds of below-threshold audio at the end of a clip."""
     step = rate * FRAME_MS // 1000 * 2
     quiet = 0
     for end in range(len(pcm), 0, -step):
@@ -114,7 +82,6 @@ def trailing_silence_s(pcm: bytes, rate: int) -> float:
 
 
 def endpoint(pcm: bytes) -> tuple[bytes, float]:
-    """Run the endpointer over the audio; the utterance and the hangover it waited."""
     endpointer = Endpointer(sample_rate=RATE)
     step = RATE * FRAME_MS // 1000 * 2
     for offset in range(0, len(pcm), step):
@@ -135,8 +102,7 @@ def run_pipeline(
     rows: list[BenchRow] = []
     with tempfile.TemporaryDirectory(prefix="call-bench-") as workdir:
         if warmup and messages:
-            # Whisper's first call pays for graph setup; a caller would not, because the
-            # server loads the model at startup. One untimed turn takes that out.
+            # Whisper's first call pays for graph setup, which the server does at startup.
             _turn(channel, agent_voice, customer_voice, messages[0], Path(workdir), "warmup")
         for message in messages:
             rows.append(
@@ -186,7 +152,6 @@ def _turn(
     return row
 
 
-# ---------------------------------------------------------------------- live
 def run_live(
     channel: VoiceCallChannel,
     customer_voice: Synthesizer,
@@ -269,8 +234,7 @@ async def _live_turn(channel, customer_voice, agent_voice, message: VoiceMessage
     stop_silence = asyncio.Event()
 
     async def keep_line_open() -> None:
-        # A microphone does not go quiet by stopping; it keeps sending silence, and the
-        # endpointer needs those frames to time the hangover.
+        # The endpointer needs silent frames to time the hangover.
         while not stop_silence.is_set():
             await source.capture_frame(silence_frame)
 
@@ -289,14 +253,11 @@ async def _live_turn(channel, customer_voice, agent_voice, message: VoiceMessage
             piece = speech[offset : offset + samples * 2].ljust(samples * 2, b"\x00")
             await source.capture_frame(rtc.AudioFrame(piece, OUT_RATE, 1, samples))
         await source.wait_for_playout()
-        # The clock starts at the last *voiced* frame, as the endpointer's does: Piper pads
-        # its output with silence, and counting that pad would credit the network with
-        # part of the hangover.
+        # Piper pads with silence; start the clock at the last voiced frame, as the endpointer does.
         speech_done_at.append(time.perf_counter() - trailing_silence_s(speech, OUT_RATE))
         stop_silence.clear()
         filler = asyncio.create_task(keep_line_open())
         timing = await asyncio.wait_for(timed, 120)
-        # The reply's first audible frame can land a moment after the timing message.
         for _ in range(100):
             if spoke_at:
                 break
@@ -326,7 +287,6 @@ async def _live_turn(channel, customer_voice, agent_voice, message: VoiceMessage
     return row
 
 
-# -------------------------------------------------------------------- report
 STAGES = [
     ("endpointing_ms", "End-of-turn wait (hangover)"),
     ("stt_ms", "Local Whisper"),
@@ -338,16 +298,12 @@ STAGES = [
 
 @dataclass(frozen=True)
 class SpeakingRate:
-    """How fast the agent's voice says the knowledge base, which the word budget rests on."""
-
     sentences: int
     pooled: float
     slowest: float
 
 
 def corpus_speaking_rate(voice: Synthesizer, index: VectorIndex) -> SpeakingRate:
-    """Re-measure the rate `SLOWEST_WORDS_PER_SECOND` was set from, on every sentence the
-    responder could speak, so the report shows whether the constant still holds."""
     seen: dict[str, None] = {}
     for chunk in index.chunks:
         for sentence in sentences_of(Retrieved(chunk=chunk, score=1.0)):

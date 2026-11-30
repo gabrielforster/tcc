@@ -1,8 +1,5 @@
 """Create conversations, turns and the per-turn retrieval record.
 
-Adds a unique constraint on knowledge_chunks so a retrieval row can cite a chunk together
-with its version and have the database check they belong together.
-
 Revision ID: 0005
 Revises: 0004
 Create Date: 2026-10-30

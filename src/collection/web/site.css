@@ -1,10 +1,3 @@
-/* Shared by every public page, inlined by `collection.api.pages.render` so that each page
-   is one self-contained response from whichever server serves it.
-
-   The identity borrows from the thing the system works on: a ledger. Ink-teal on warm
-   paper, a saffron rule where a ledger would underline a total, and numbers set in
-   tabular figures. System fonts only -- no font CDN, nothing loaded from a third party. */
-
 :root {
   --paper: #f7f2e8;
   --paper-raised: #fffdf8;
@@ -79,7 +72,6 @@ a:hover { color: var(--teal-strong); }
 }
 .skip:focus { left: 16px; top: 48px; z-index: 10; background: var(--paper-raised); padding: 8px 12px; }
 
-/* The permanent banner: on every page, never dismissible. */
 .banner {
   position: sticky;
   top: 0;
@@ -156,7 +148,6 @@ h3 { font-size: 1.15rem; margin: 0 0 0.3em; }
 }
 .lead { font-size: 1.12rem; color: var(--ink-soft); max-width: 46em; }
 
-/* A ledger rule: thin line, a short saffron total underneath. */
 .rule {
   border: 0;
   height: 6px;

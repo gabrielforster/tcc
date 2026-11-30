@@ -1,7 +1,4 @@
-# tcc-ci-plan: what `terraform plan` on a pull request needs, and nothing that changes the
-# account. A custom read-only policy instead of the managed ReadOnlyAccess: that one reads
-# every bucket's objects and every parameter in the account, while a plan of infra/app only
-# has to refresh what infra/app manages.
+# Not ReadOnlyAccess: that reads every bucket's objects and every parameter.
 resource "aws_iam_role" "ci_plan" {
   name                 = "tcc-ci-plan"
   description          = "GitHub Actions, pull requests: terraform plan of infra/app (read-only)."
@@ -10,7 +7,6 @@ resource "aws_iam_role" "ci_plan" {
 }
 
 data "aws_iam_policy_document" "ci_plan" {
-  # --- state ----------------------------------------------------------------------------
   statement {
     sid       = "StateBucketList"
     actions   = ["s3:ListBucket"]
@@ -23,18 +19,14 @@ data "aws_iam_policy_document" "ci_plan" {
     resources = [local.app_state_object]
   }
 
-  # `plan` takes the state lock like any other command. The only write this role has is the
-  # lock object; the alternative (`plan -lock=false`) would let a PR plan read a state that
-  # an apply is halfway through writing.
+  # `plan -lock=false` could read a state an apply is halfway through writing.
   statement {
     sid       = "AppStateLock"
     actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
     resources = [local.app_state_lockobj]
   }
 
-  # --- refresh of what infra/app manages -------------------------------------------------
-  # Describe* has no resource-level permissions in EC2, hence "*". It is metadata only (no
-  # console output or password data, which are ec2:Get*).
+  # EC2 Describe* has no resource-level permissions.
   statement {
     sid       = "Ec2Read"
     actions   = ["ec2:Describe*"]
@@ -52,8 +44,7 @@ data "aws_iam_policy_document" "ci_plan" {
     ]
   }
 
-  # Bucket ARN only, no `/*`: s3:Get* here reads the bucket's configuration (encryption,
-  # lifecycle, versioning...) but not a single object -- GetObject needs an object ARN.
+  # Bucket ARN only: s3:Get* reads configuration, never an object.
   statement {
     sid       = "AppBucketConfigRead"
     actions   = ["s3:Get*", "s3:ListBucket"]
@@ -66,10 +57,8 @@ data "aws_iam_policy_document" "ci_plan" {
     resources = ["*"]
   }
 
-  # The AWS provider always reads SecureStrings decrypted, so refreshing them needs Decrypt.
-  # That is a real exposure (a PR job sees secret values), accepted because only branches
-  # of this single-maintainer repo get a token, and the same values are in the state the
-  # role must read anyway.
+  # The provider reads SecureStrings decrypted. Accepted: fork PRs get no token, and the
+  # same values are in the state this role reads anyway.
   statement {
     sid       = "ParametersRead"
     actions   = ["ssm:GetParameter", "ssm:GetParameters", "ssm:ListTagsForResource"]

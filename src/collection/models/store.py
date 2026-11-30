@@ -1,30 +1,4 @@
-"""Where a trained model lives: an object for the weights, a row for what the app asks.
-
-A model is a platform artifact, not a tenant's. `publish` writes the weights and the
-metrics as objects under the `platform/` prefix and one `PlatformModel` row that names
-them, all through a platform session -- the explicit, auditable exception to the tenant
-guard. The version is the next integer for that kind, and the `(kind, version)` constraint
-makes the second of two simultaneous publishes fail on its row. Two publishers can still
-compute the same version, so the object key carries a random suffix as well: each publish
-writes its own bytes, and the loser's upload is an orphan rather than an overwrite of the
-winner's weights.
-
-What the row records about provenance: `metrics["trained_on"]` holds the tenant whose
-frames fitted the model, the dataset source and the row count. Today that is one tenant's
-data; pooling several is pending id namespacing.
-
-The weights are written before the row, so the row never points at nothing. If the row
-then fails, an orphan object remains; that is the store's documented trade, and it is
-cheaper than the reverse.
-
-The artifact is a pickled bundle (`joblib`), which executes code on load. That is
-acceptable here only because the platform prefix is written by the platform's own
-training run and never from a tenant's request; a tenant's store cannot reach it. A
-bundle from anywhere else must not be loaded this way.
-
-Readers are here too, so the serving path asks the record which model is current and
-fetches it from the bucket, rather than looking in a directory.
-"""
+"""Where a trained model lives: an object for the weights, a row for what the app asks."""
 
 import io
 import json
@@ -71,11 +45,7 @@ def metrics_of(fitted: "FittedTask") -> dict[str, Any]:
 
 
 def publish(fitted: "FittedTask", *, session: Session | None = None) -> PlatformModel:
-    """Store the model and its metrics and record a new version.
-
-    `session` must be a platform session, to write in the caller's transaction; without
-    one the publish opens its own and commits it.
-    """
+    """Store the model and its metrics and record a new version."""
     if session is not None:
         return _publish(fitted, session)
     with unit_of_work(platform=True) as own:
@@ -125,7 +95,7 @@ def latest_model(session: Session, kind: str) -> PlatformModel | None:
 
 
 def read_bundle(row: PlatformModel) -> dict[str, Any]:
-    """Fetch and load a model's bundle. See the module docstring on why this is safe."""
+    """Unpickles: safe only because the platform prefix is never written by a tenant."""
     return joblib.load(io.BytesIO(ObjectStore().get(row.artifact_key)))
 
 
@@ -135,7 +105,6 @@ def load_bundle(session: Session, kind: str) -> dict[str, Any] | None:
 
 
 def evaluate_task(task: str, *, session: Session | None = None) -> dict:
-    """Read back the metrics of the latest training run."""
     if session is None:
         with unit_of_work(platform=True) as own:
             return evaluate_task(task, session=own)

@@ -1,10 +1,3 @@
-"""Scoring API.
-
-The API is what the active module will call to decide who gets contacted, so the tests
-here are about the contract: that the ranking is ordered, that the tuned threshold (not
-0.5) decides, and that a malformed payload is rejected loudly rather than scored wrongly.
-"""
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -26,8 +19,6 @@ def _select_features(frame):
 
 
 class _RankingModel(ClassifierMixin, BaseEstimator):
-    """Returns a probability proportional to `amount`, so ordering is predictable."""
-
     def fit(self, x, y=None):
         self.classes_ = np.array([0, 1])
         return self
@@ -72,7 +63,6 @@ def test_health_lists_the_loaded_models(client):
 
 
 def test_health_reports_the_build_it_is_running(monkeypatch):
-    # The deploy waits on this field to tell the new container from the one it replaced.
     monkeypatch.setattr(settings, "app_version", "5032579")
     registry = ModelRegistry(loader=lambda: {"propensity": _stub_bundle()})
     with TestClient(create_app(registry)) as test_client:
@@ -125,7 +115,6 @@ def test_missing_feature_columns_are_rejected(client):
 
 
 def test_unknown_columns_are_rejected_rather_than_ignored(client):
-    """A typo must not silently become a missing value and a wrong score."""
     response = client.post(
         "/score",
         json={
@@ -160,7 +149,6 @@ def test_passthrough_identifiers_are_optional(client):
 
 
 def test_a_real_bundle_round_trips_through_the_registry():
-    """Guards the bundle contract the training step writes."""
     pipeline = Pipeline(
         [
             ("preprocess", FunctionTransformer(_select_features)),

@@ -1,10 +1,3 @@
-"""Multi-agent orchestration.
-
-The two properties that matter here are the ones the architecture promises: a customer who
-writes in is always served before an outbound campaign, and an opted-out customer cannot be
-contacted by any agent. Both are enforced centrally, so both are tested centrally.
-"""
-
 from dataclasses import FrozenInstanceError
 from datetime import UTC, datetime, timedelta
 
@@ -38,10 +31,8 @@ def proactive():
     )
 
 
-# ---------------------------------------------------------------------------- priority
 def test_a_waiting_customer_is_served_before_an_outbound_campaign():
     queue = EventQueue()
-    # The campaign is queued first and is older; it still loses.
     older = Event(
         type=EventType.OVERDUE_DETECTED,
         customer_id="cus_1",
@@ -112,11 +103,9 @@ def test_draining_empties_the_queue_in_priority_order_and_allows_a_requeue():
         Priority.PROACTIVE,
     ]
     assert len(queue) == 0
-    # A drained event is no longer "seen", so a retry of it is accepted.
     assert queue.push(campaign) is True
 
 
-# ----------------------------------------------------------------------------- routing
 def test_each_event_reaches_the_agent_that_handles_it(responsive, proactive):
     orchestrator = Orchestrator([responsive, proactive])
     orchestrator.submit(make_event(EventType.MESSAGE_RECEIVED))
@@ -126,7 +115,6 @@ def test_each_event_reaches_the_agent_that_handles_it(responsive, proactive):
     assert [e.type for e in responsive.seen] == [EventType.MESSAGE_RECEIVED]
     assert [e.type for e in proactive.seen] == [EventType.OVERDUE_DETECTED]
     assert trace.counts()["processed"] == 2
-    # By type, of what an agent handled: the stubs' outputs go unrouted, not processed.
     assert trace.by_type() == {"message_received": 1, "overdue_detected": 1}
 
 
@@ -139,7 +127,6 @@ def test_an_event_nobody_handles_is_recorded_rather_than_dropped_silently(respon
 
 
 def test_events_produced_by_an_agent_are_handled_in_the_same_run(responsive):
-    """A reply that triggers an escalation must not wait for the next cycle."""
     escalation = StubAgent("human_handoff", frozenset({EventType.REPLY_SENT}))
     orchestrator = Orchestrator([responsive, escalation])
     orchestrator.submit(make_event(EventType.MESSAGE_RECEIVED))
@@ -156,7 +143,6 @@ def test_produced_events_carry_the_causal_link_for_the_audit_trail(responsive):
     assert trace.handled_by[original.event_id] == "responsive"
 
 
-# ---------------------------------------------------------------------------- opt-out
 def test_an_opted_out_customer_receives_no_outbound_contact(proactive):
     orchestrator = Orchestrator([proactive], opted_out={"cus_1"})
     orchestrator.submit(make_event(EventType.OVERDUE_DETECTED, "cus_1"))
@@ -168,7 +154,6 @@ def test_an_opted_out_customer_receives_no_outbound_contact(proactive):
 
 
 def test_opt_out_is_enforced_before_any_agent_runs(proactive):
-    """The guard must not depend on an agent remembering to check."""
     orchestrator = Orchestrator([proactive], opted_out={"cus_1"})
     orchestrator.submit(make_event(EventType.OVERDUE_DETECTED, "cus_1"))
     orchestrator.run()
@@ -176,7 +161,6 @@ def test_opt_out_is_enforced_before_any_agent_runs(proactive):
 
 
 def test_an_opted_out_customer_who_writes_in_is_still_answered(responsive, proactive):
-    """Opt-out stops outbound collection; it is not a refusal of service."""
     orchestrator = Orchestrator([responsive, proactive], opted_out={"cus_1"})
     orchestrator.submit(make_event(EventType.MESSAGE_RECEIVED, "cus_1"))
     orchestrator.run()
@@ -194,13 +178,10 @@ def test_an_opt_out_request_suppresses_later_outbound_events_in_the_same_run():
     orchestrator.submit(make_event(EventType.MESSAGE_RECEIVED, "cus_1"))
     orchestrator.submit(make_event(EventType.OVERDUE_DETECTED, "cus_1"))
     orchestrator.run()
-    # The message is handled first (responsive), registering the opt-out before the
-    # outbound event is reached.
     assert proactive.seen == []
     assert "cus_1" in orchestrator.opted_out
 
 
-# ------------------------------------------------------------------------- safeguards
 def test_a_loop_between_two_agents_terminates():
     ping = StubAgent("ping", frozenset({EventType.CONTACT_SENT}), emits=EventType.REPLY_SENT)
     pong = StubAgent("pong", frozenset({EventType.REPLY_SENT}), emits=EventType.CONTACT_SENT)
@@ -211,7 +192,6 @@ def test_a_loop_between_two_agents_terminates():
 
 
 def test_a_run_can_be_capped_leaving_the_rest_queued():
-    # An agent that emits nothing, so the queue holds only what was not yet processed.
     silent = StubAgent("proactive", frozenset({EventType.OVERDUE_DETECTED}))
     orchestrator = Orchestrator([silent])
     for i in range(5):

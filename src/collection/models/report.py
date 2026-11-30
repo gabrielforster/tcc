@@ -1,10 +1,4 @@
-"""Writes the model comparison report for a task.
-
-The curves are an object in the platform store, named after the model version they
-describe, because they are a product of a training run and belong beside its weights. The
-Markdown report is a document a developer asked for and goes to `docs/`; it names the
-object rather than embedding a file that no longer exists beside it.
-"""
+"""Writes the model comparison report for a task."""
 
 import io
 from pathlib import Path

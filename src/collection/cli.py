@@ -39,9 +39,7 @@ TenantOption = Annotated[
     ),
 ]
 
-# Loopback by default, so a server started from a checkout is not on the network by
-# accident. The image sets COLLECTION_HOST=0.0.0.0: inside a container loopback is the
-# container's own, and nothing outside it -- Caddy, the published port -- could connect.
+# Loopback unless told otherwise; the image binds 0.0.0.0 so Caddy can reach the container.
 HOST_HELP = "Address to bind (or COLLECTION_HOST); 0.0.0.0 inside a container."
 
 
@@ -143,8 +141,6 @@ def features(
         try:
             splits = build_splits(t, tables)
         except ValueError as error:
-            # Expected when the ingested source carries no receivables; a traceback here
-            # would suggest a bug rather than a source that covers a different table.
             console.print(f"[yellow]skipped[/] {error}")
             raise typer.Exit(code=1) from None
         console.print(f"\n[bold]Task: {t}[/] (target `{splits.target}`)")
@@ -269,12 +265,7 @@ def serve(
         False, help="seed the proactive agent's contacts into this server's chat channel"
     ),
 ) -> None:
-    """Serve the scoring API (POST /score), and the chat channel when it is enabled.
-
-    With `--seed-demo` the server runs the outbound path at startup against the channel it
-    is about to serve, so opening the widget as one of the fixture customers shows the
-    scheduled message already waiting. The outcome is printed to the server log.
-    """
+    """Serve the scoring API (POST /score), and the chat channel when it is enabled."""
     import os
 
     import uvicorn
@@ -282,18 +273,10 @@ def serve(
     from collection.api.app import load_published
 
     if seed_demo:
-        # uvicorn is started by import string (so `--reload` can re-import the app in a
-        # child process), which means the flag cannot be passed as an argument and has to
-        # travel in the environment, where a `--reload` child inherits it. Without
-        # `--reload` the app is imported into *this* process, where `settings` was built
-        # before the environment changed, so the live object is set too.
+        # Import-string uvicorn: the flag must reach a --reload child via the environment.
         os.environ["CHAT_SEED_DEMO"] = "1"
         settings.chat_seed_demo = True
 
-    # Asked of the registry's own loader, so this line reports what the server will serve
-    # rather than a second opinion about it -- and keeps the two cases the API keeps
-    # apart: a task the record or the bucket could not answer for is not a task nobody
-    # has trained.
     loaded = load_published()
     if loaded.bundles:
         console.print(f"[green]models[/] {', '.join(sorted(loaded.bundles))}")
@@ -365,12 +348,7 @@ def demo() -> None:
 def _report_retrieval(
     retriever, query: str | None, top_k: int, evaluate_only: bool, customer_only: bool
 ) -> None:
-    """One query or one metric table, whichever arm produced the retriever.
-
-    Both arms print through here so the comparison in `docs/rag.md` cannot quietly be
-    between two different metric definitions: the question set, the ks and the sweep are
-    the same code whether passages came from a fitted matrix or from the database.
-    """
+    """One query or one metric table, whichever arm produced the retriever."""
     from collection.rag.documents import INTERNAL_DOCUMENTS
     from collection.rag.evaluate import customer_visible, load_questions, sweep
 
@@ -423,10 +401,7 @@ def rag(
                 f"[green]retrieving[/] from tenant {tenant!r} "
                 f"({settings.embedding_model}, {settings.embedding_dimensions} dims)"
             )
-            # The SQL audience filter already withholds internal documents from this arm,
-            # so `--customer-only` changes nothing here but the labels; it is accepted all
-            # the same, because the flag has to mean the same thing to both arms for the
-            # two tables to be read side by side.
+            # SQL already filters audience; the flag only keeps both arms' tables comparable.
             _report_retrieval(PgVectorRetriever(scope), query, top_k, evaluate_only, customer_only)
         return
     if retriever != "tfidf":
@@ -451,10 +426,6 @@ def rag(
         f"({stats['embedder']}, {stats['dimensions']} dims, "
         f"mean {stats['mean_words_per_chunk']} words/chunk)"
     )
-    # Deliberately not saved. Nothing loads it: `collection answer` builds its own index
-    # from `knowledge/` so it can never answer from a stale one, and the serving path
-    # retrieves from the database. A file written on every run and read by nothing is an
-    # artefact that only ever goes out of date.
     _report_retrieval(index, query, top_k, evaluate_only, customer_only)
 
 
@@ -610,9 +581,7 @@ def outreach(
     path = outreach_eval.write_report(table, results, settings.dir_docs / "outreach-comparison.md")
     console.print(f"[green]report[/] -> {path}")
 
-    # The control arm is a hard gate, the LLM arm is not. Slot filling that cannot be
-    # compliant on every labelled brief means the templates and the checker disagree, and
-    # that has to stop a build; a model writing a bad message is a result to report.
+    # The template arm must be fully compliant; a failure means templates and checker disagree.
     control = next((r for r in results if r.composer == "template"), None)
     if control is not None and control.compliance_rate < 1.0:
         console.print("[red]the template arm is not compliant on every brief[/]")
@@ -665,11 +634,7 @@ def voice(
     path = voice_eval.write_report(table, results, settings.dir_docs / "voice-report.md")
     console.print(f"[green]report[/] -> {path}")
 
-    # The control arm is a hard gate for the same reason it is everywhere else. At zero
-    # corruption the transcript is the reference, so the first two conditions hold by
-    # construction and the third is the one that bites: a labelled message claiming a
-    # figure its own transcript does not contain as a whole token. That makes this an
-    # integrity check on the labelled set, which is what every row below it rests on.
+    # At zero corruption this checks the labelled set itself.
     control = results[0]
     if control.wer > 0 or control.intent_agreement < 1.0 or control.figure_survival < 1.0:
         console.print("[red]the control arm did not reproduce the reference transcripts[/]")
@@ -678,17 +643,7 @@ def voice(
 
 @app.command()
 def contacts() -> None:
-    """Report what the outbound path decides for each overdue receivable.
-
-    It runs the whole path in this process -- proactive agent, rules engine, composition,
-    compliance check, mailbox -- and prints the outcome. The mailbox it fills belongs to
-    this command and dies with it, so this does **not** leave a message for a separate
-    `collection serve` to deliver: a mailbox is an in-memory dict. The live demo is
-    `collection serve --seed-demo`, where the server seeds the channel it is serving.
-
-    Nothing here needs a network or an API key -- the template composer writes the
-    message, which is also the arm that CI exercises.
-    """
+    """Report what the outbound path decides for each overdue receivable."""
     from collection.channels.outbound import run as seed_contacts
 
     result = seed_contacts()
@@ -718,7 +673,6 @@ def contacts() -> None:
         f"{len(result.suppressed)} suppressed · {len(result.other_channel)} other channel · "
         f"{len(result.escalated)} escalated · {result.total} considered"
     )
-    # Said plainly, because the table above is easy to read as "sent".
     console.print(
         "[dim]Seeded, not pushed: there is no push transport, so each message waits in "
         "the customer's mailbox until the widget is opened.[/]"
@@ -730,13 +684,7 @@ def experiment(
     replications: int = typer.Option(30, help="replications, one seed each"),
     first_seed: int = typer.Option(1, help="seed of the first replication"),
 ) -> None:
-    """Simulate the system against the manual and semi-automated baselines.
-
-    Every replication builds a synthetic book, trains the rankers on what was knowable on
-    the decision day, and plays each arm at each daily capacity. Writes the tables of
-    docs/experiment-results.md (the hand-written reading around them is kept) and
-    docs/images/experiment-capacity.png. Protocol: docs/experiment-protocol.md.
-    """
+    """Simulate the system against the manual and semi-automated baselines."""
     from collection.experiment import report
     from collection.experiment.run import run_experiment
 
@@ -758,12 +706,7 @@ def concurrency(
     levels: str = typer.Option("1,50,100,200,400", help="concurrent conversations per level"),
     turns: int = typer.Option(5, help="messages each conversation sends"),
 ) -> None:
-    """Hold many chat conversations at once against a served app and time every request.
-
-    The server runs in a child process on a free port, in memory with the template
-    responder, so no database or API key is involved. Writes the concurrency table into
-    docs/experiment-results.md.
-    """
+    """Hold many chat conversations at once against a served app and time every request."""
     from collection.experiment import load
 
     results = load.run_load(tuple(int(n) for n in levels.split(",")), turns)
@@ -776,12 +719,7 @@ def concurrency(
 def tenant_seed(
     name: str = typer.Option("Desenvolvimento", "--name", help="Name of the tenant to seed."),
 ) -> None:
-    """Create a development tenant, load `knowledge/` into it, ingest, and activate it.
-
-    This is what makes a fresh clone usable, and it is safe to run again after editing a
-    file under `knowledge/`: unchanged documents keep their version, an edited one gets the
-    next, and ingestion replaces the tenant's rows rather than adding to them.
-    """
+    """Create a development tenant, load `knowledge/` into it, ingest, and activate it."""
     from collection.db.seed import seed_development_tenant
 
     try:
@@ -820,16 +758,7 @@ def db_downgrade(
     revision: str = typer.Argument("-1", help="Target revision."),
     yes: bool = typer.Option(False, "--yes", help="Answer the confirmation in advance."),
 ) -> None:
-    """Drop what the migrations created, back to a revision (default: one step).
-
-    Every migration in this chain is additive, so a downgrade is a `DROP TABLE`, not an
-    edit: one step from head takes `platform_models` and `customer_scores` with their
-    rows, and `base` takes the whole record -- tenants, knowledge, conversations and all.
-
-    It runs against DATABASE_URL, which is the development database and never the test
-    one, so it names that database and asks before it does anything. `--yes` answers in
-    advance, for a script that means it.
-    """
+    """Drop what the migrations created, back to a revision (default: one step)."""
     from alembic import command
     from sqlalchemy import make_url
 
@@ -868,12 +797,7 @@ def conversations_sweep(
         False, "--dry-run", help="report what would be closed and write nothing"
     ),
 ) -> None:
-    """Close the threads nothing is tracking any more.
-
-    Meant to be run on a schedule. The store closes a thread when the session holding it
-    expires, which leaves behind every thread a restarted or crashed process was holding;
-    this is what closes those. Escalated threads are a person's queue and are never swept.
-    """
+    """Close the threads nothing is tracking any more."""
     from collection.channels.sweep import close_abandoned, find_abandoned
 
     after_seconds = int(after_hours * 3600)
@@ -908,15 +832,7 @@ def conversations_purge(
     ),
     yes: bool = typer.Option(False, "--yes", help="skip the confirmation"),
 ) -> None:
-    """Erase the transcripts of threads past their retention window.
-
-    LGPD art. 15-16: the words are kept while they have a purpose and eliminated after.
-    The conversation row survives -- when it happened, on which channel, whether it
-    escalated -- carrying `purged_at` so an erasure stays distinguishable from a thread
-    nobody ever spoke in. Open and escalated threads are never touched.
-
-    This deletes rows and cannot be undone. Use `--dry-run` first.
-    """
+    """Erase the transcripts of threads past their retention window."""
     from collection.channels.retention import find_expired, purge_transcripts
 
     with _tenant_scope(tenant) as scope:
@@ -998,11 +914,7 @@ def conversations_resolve(
     conversation_id: Annotated[str, typer.Argument(help="The conversation to finish.")],
     tenant: TenantOption,
 ) -> None:
-    """Close an escalated thread. The holder stays on it: it records who handled it.
-
-    This is the only path that closes an escalated thread, and closing it is what starts
-    its retention clock -- an unresolved escalation keeps its transcript.
-    """
+    """Close an escalated thread. The holder stays on it: it records who handled it."""
     import uuid as _uuid
 
     from collection.channels.handover import HandoverError, resolve
@@ -1031,8 +943,7 @@ def call_serve(
 
     from collection.telemetry import setup as setup_telemetry
 
-    # Before the import: importing `collection.api` builds the API's app, which would
-    # otherwise set telemetry up first and name this process after the API.
+    # Before importing collection.api, whose app would set telemetry up under the API's name.
     setup_telemetry("collection-call")
     from collection.api.call import create_call_app
 
@@ -1057,7 +968,6 @@ def call_bench(
     from collection.voice.speak import AGENT_VOICE, CUSTOMER_VOICE, PiperSynthesizer
     from collection.voice.transcribe import WhisperTranscriber
 
-    # What the call server retrieves from (api/call.py), so the bench measures that.
     index = VectorIndex().add_documents(load_customer_facing(settings.dir_knowledge)).build()
     import tempfile
 
@@ -1066,7 +976,6 @@ def call_bench(
             retriever=index,
             responder=get_responder("template"),
             transcriber=WhisperTranscriber(model=whisper_model),
-            # The benchmark's clips are synthetic and thrown away with the run.
             audio_dir=Path(audio_dir),
         )
         customer, agent = PiperSynthesizer(CUSTOMER_VOICE), PiperSynthesizer(AGENT_VOICE)

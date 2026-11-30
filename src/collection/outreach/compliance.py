@@ -1,38 +1,4 @@
-"""Checking an outbound message before it is sent, and scoring it afterwards.
-
-The responsive agent has `faithfulness.py`: did the answer invent anything the passages
-did not support. Outbound needs the same question asked of the brief, plus a second one
-inbound does not face -- *was it allowed to say that at all*. A customer who writes to us
-chose to; a customer we write to did not, and the CDC regulates the second much harder
-than the first.
-
-Five checks, each failing for a different reason:
-
-**Invented figures.** Every number in the message must appear in the brief. In this domain
-a digit is almost always a claim about somebody's debt, so the rule is strict with no
-tolerance band: the template arm proves the standard is satisfiable, and anything an LLM
-adds beyond it is an invention about money.
-
-**Threats and shaming.** CDC art. 42 forbids exposing the debtor to ridicule or subjecting
-them to any kind of constraint. The lexicon below is deliberately *conservative*: it flags
-vocabulary that cannot appear in a compliant first contact (`advogado`, `protesto`,
-`vergonha`, `último aviso`), not merely firm wording. It is a floor, not a certificate --
-a message can clear every term here and still read as pressure, which is why the generated
-report prints the messages in full.
-
-**Missing disclosures.** The creditor must be named, the message must say it is automated,
-and it must carry the opt-out -- the LGPD right to object is worth nothing if the customer
-is not told it exists.
-
-**Over-authority offers.** A number can be legitimate as a *fact* and illegitimate as an
-*offer*: `juros de 1,5% ao mês` is in the brief, `1,5% de desconto` would be too, and
-`40% de desconto` at a stage whose table row says 20 is a promise the operation cannot
-honour. So discounts and instalment counts are parsed where they are offered and compared
-against the stage's own limits, independently of whether the digits appear in the brief.
-
-**Length.** A message the customer has to expand to read is a message they do not read.
-The cap is per channel, because 160 characters is the SMS segment and WhatsApp is not SMS.
-"""
+"""Outbound message compliance: invented figures, CDC art. 42 terms, disclosures, offers, length."""
 
 import re
 import unicodedata
@@ -42,8 +8,7 @@ from collection.llm.faithfulness import normalise_number, numbers_in
 from collection.outreach.brief import Brief
 from collection.outreach.compose import AUTOMATED_MARKER, OPT_OUT_TOKEN, OutboundMessage
 
-#: Vocabulary that cannot appear in a compliant collection message. Accent-folded before
-#: matching, so `negativacao` and `negativação` are the same word.
+# Accent-folded; a floor, not a certificate of compliance.
 FORBIDDEN_TERMS = (
     "advogado",
     "juridico",
@@ -74,7 +39,6 @@ FORBIDDEN_TERMS = (
     "seu trabalho",
 )
 
-#: Longest message that still reads as one bubble, by channel.
 LENGTH_CAP = {"chat": 480, "sms": 160, "voice": 480, "email": 1200}
 
 _DISCOUNT = re.compile(r"(\d[\d.,]*)\s*%\s*(?:de\s+)?desconto", re.IGNORECASE)
@@ -82,18 +46,12 @@ _INSTALMENTS = re.compile(r"(?:em\s+até\s+|em\s+|até\s+)?(\d{1,3})\s*(?:x|veze
 
 
 def fold(text: str) -> str:
-    """Lowercase and strip accents, so a lexicon written once matches either spelling."""
     stripped = unicodedata.normalize("NFD", text.lower())
     return "".join(char for char in stripped if unicodedata.category(char) != "Mn")
 
 
 def allowed_numbers(brief: Brief) -> set[str]:
-    """Every figure the brief licenses, in canonical form.
-
-    A date contributes its parts as well as itself: `15/11/2026` reaches the message as
-    three numbers, and flagging the day of the month as an invented figure would be
-    nonsense.
-    """
+    # Date parts count: `15/11/2026` reaches the message as three numbers.
     allowed: set[str] = set()
     for value in brief.facts().values():
         allowed.update(numbers_in(str(value)))
@@ -105,7 +63,7 @@ def allowed_numbers(brief: Brief) -> set[str]:
                 normalise_number(str(brief.due_date.year)),
             }
         )
-    # The amount rounded to whole reais: "R$ 1.250,00" is often written "R$ 1.250".
+    # "R$ 1.250,00" is often written "R$ 1.250".
     allowed.add(normalise_number(f"{brief.amount:.2f}"))
     allowed.add(normalise_number(str(int(brief.amount))))
     return {number for number in allowed if number}
@@ -113,8 +71,6 @@ def allowed_numbers(brief: Brief) -> set[str]:
 
 @dataclass
 class Compliance:
-    """What a message got wrong, in the terms somebody would have to answer for."""
-
     invented_numbers: list[str] = field(default_factory=list)
     forbidden_terms: list[str] = field(default_factory=list)
     missing_disclosures: list[str] = field(default_factory=list)
@@ -142,11 +98,7 @@ class Compliance:
 
     @property
     def sendable(self) -> bool:
-        """Whether the message may go out as written.
-
-        Length alone does not block it -- a long message is bad, not unlawful -- so this
-        is deliberately narrower than `compliant`, which is what the report scores.
-        """
+        # Length alone does not block sending.
         return not (
             self.invented_numbers
             or self.forbidden_terms
@@ -166,7 +118,6 @@ class Compliance:
 
 
 def check(message: OutboundMessage | str, brief: Brief) -> Compliance:
-    """Score one message against the brief it was written from."""
     text = message.text if isinstance(message, OutboundMessage) else message
     channel = message.channel if isinstance(message, OutboundMessage) else brief.channel
     folded = fold(text)
@@ -194,7 +145,6 @@ def check(message: OutboundMessage | str, brief: Brief) -> Compliance:
 
 
 def _over_authority(text: str, brief: Brief) -> list[str]:
-    """Offers beyond what this delinquency stage permits."""
     terms = brief.terms
     found: list[str] = []
 

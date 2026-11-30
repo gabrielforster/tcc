@@ -1,27 +1,4 @@
-"""UCI Bank Marketing as a source of real contact-attempt behavior.
-
-https://archive.ics.uci.edu/dataset/222/bank+marketing -- 41,188 outbound phone contacts
-from a Portuguese bank, ordered by date, May 2008 to November 2010 (Moro et al., 2014).
-Licensed CC BY 4.0 and downloadable without an account.
-
-Why this dataset is here: it is the only public source we found with *repeated outbound
-contact attempts and their outcomes*. It is term-deposit marketing, not collection, so it
-says nothing about receivables -- but the question "how do repeated contact attempts,
-across channels, affect the chance of a response" is structurally the same one the active
-module has to answer, and here it is answered by real human behavior instead of by our
-generator.
-
-Two limitations that must survive into the paper:
-
-* It populates `customers` and `collection_events` only. Tasks 1 and 2 do not run on it;
-  it feeds contact-strategy analysis.
-* **The dataset has no dates.** It carries month and day of week, and the rows are ordered
-  chronologically, so the calendar below is *reconstructed*: the month sequence is walked
-  in file order, a year boundary is assumed whenever the month goes backwards, and within
-  each month rows are laid onto the days matching their recorded weekday. Timestamps are
-  therefore good for ordering and for month-level seasonality, and meaningless at
-  day-level precision.
-"""
+"""UCI Bank Marketing as a source of real contact-attempt behavior."""
 
 from datetime import date, timedelta
 
@@ -54,8 +31,7 @@ MONTHS = {
 }
 WEEKDAYS = {"mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4}
 
-# `contact` only distinguishes telephone from cellular; cellular is the closest thing the
-# dataset has to the mobile channel our system uses for WhatsApp/SMS.
+# Cellular is the closest the dataset has to our mobile channel.
 CHANNEL = {"telephone": "phone", "cellular": "whatsapp"}
 
 # `y` is whether the client subscribed. In collection terms, the contact achieved its goal.
@@ -87,15 +63,13 @@ class BankMarketingSource(DataSource):
                 "phone": "",
                 "city": "",
                 "state": "",
-                # The dataset has no signup date; age is the only tenure-like signal, so
-                # the registry date is left at the first contact.
+                # No signup date in the dataset.
                 "signup_date": event_dates,
                 "segment": df["job"],
                 "size_tier": df["education"],
                 "credit_limit": np.nan,
                 "preferred_channel": df["contact"].map(CHANNEL).fillna("phone"),
-                # `default` is "has credit in default": the closest thing to a customer who
-                # should not be approached the usual way.
+                # `default` means "has credit in default".
                 "opt_out": df["default"].eq("yes"),
             }
         )
@@ -103,7 +77,6 @@ class BankMarketingSource(DataSource):
         events = pd.DataFrame(
             {
                 "event_id": [f"BME{i:06d}" for i in range(1, len(df) + 1)],
-                # No receivables in this dataset: contacts are not tied to a document.
                 "invoice_id": "",
                 "customer_id": df["customer_id"],
                 "event_time": pd.to_datetime(event_dates),
@@ -112,8 +85,6 @@ class BankMarketingSource(DataSource):
                 "delinquency_stage": "pre_due",
                 "outcome": df["y"].map(OUTCOME).fillna("no_answer"),
                 "contact_cost": np.where(df["contact"].eq("telephone"), 1.4, 0.12),
-                # Kept beyond the domain schema because they are the whole point of this
-                # source: contact pressure and the previous campaign's result.
                 "attempt_number": df["campaign"],
                 "previous_attempts": df["previous"],
                 "days_since_previous_contact": df["pdays"].replace(999, np.nan),
@@ -132,7 +103,7 @@ class BankMarketingSource(DataSource):
 
 
 def _reconstruct_dates(months: pd.Series, weekdays: pd.Series) -> list[date]:
-    """Lay chronologically ordered rows onto a calendar (see the module docstring)."""
+    """The dataset has no dates: a month going backwards starts a new year."""
     year, month = FIRST_MONTH
     previous_month = MONTHS[months.iloc[0]]
     slots: list[date] = []
@@ -158,7 +129,6 @@ def _reconstruct_dates(months: pd.Series, weekdays: pd.Series) -> list[date]:
 
 
 def _weekday_slots(year: int, month: int) -> list[date]:
-    """Business days of a month, in order."""
     start = date(year, month, 1)
     end = date(year + (month == 12), (month % 12) + 1, 1)
     days = [start + timedelta(days=i) for i in range((end - start).days)]

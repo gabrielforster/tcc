@@ -1,10 +1,4 @@
-# A dedicated VPC with one public subnet. One box needs no private tier: there is no NAT
-# gateway (US$32/month before traffic) and no load balancer (~US$16/month); the instance
-# talks to the internet through the IGW, and Caddy on the box terminates TLS.
-#
-# No VPC Flow Logs (Trivy AVD-AWS-0178): with one instance and every port it opens being
-# public by design, the logs would record internet noise at CloudWatch ingestion prices;
-# the request-level view lives in Caddy's logs in Loki.
+# No Flow Logs: every open port is public by design, and Caddy's logs are in Loki.
 #trivy:ignore:AVD-AWS-0178
 resource "aws_vpc" "main" {
   cidr_block           = "10.20.0.0/16"
@@ -24,8 +18,6 @@ resource "aws_internet_gateway" "main" {
   }
 }
 
-# Instances here get no automatic public IP from the subnet (map_public_ip_on_launch off);
-# the instance asks for one explicitly and then wears the Elastic IP.
 resource "aws_subnet" "public" {
   vpc_id            = aws_vpc.main.id
   cidr_block        = "10.20.1.0/24"

@@ -1,7 +1,4 @@
-# Tempo's configuration in the `lgtm` image (docker/tempo-config.yaml upstream, v0.40.0),
-# mounted over the image's own for one change at the bottom: traces are kept 7 days instead
-# of Tempo's default 14. Everything else is upstream's, unchanged, so an image bump is a
-# diff against that file.
+# Upstream lgtm v0.40.0 docker/tempo-config.yaml, changed only in block_retention.
 server:
   http_listen_port: 3200
   grpc_listen_port: 9096
@@ -49,5 +46,4 @@ overrides:
     metrics_generator:
       processors: [service-graphs, span-metrics]
     compaction:
-      # 7 days, as for logs; the 20 GB data volume holds metrics for 30.
       block_retention: 168h

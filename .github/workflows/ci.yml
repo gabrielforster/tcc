@@ -1,13 +1,4 @@
-# One workflow from pull request to production, so the order of the stages is the order of
-# the jobs below and nothing deploys that did not pass the same run's checks:
-#
-#   pull request:  changes, analysis, check, terraform (fmt, validate, tflint, plan)
-#   master:        changes, analysis + check -> terraform apply -> image (build, Trivy, push)
-#                  -> deploy (SSM Run Command) -> smoke
-#   dispatch:      the master path again, optionally without apply and/or deploying an
-#                  existing image tag (rollback)
-#
-# Diagram, environments, repository variables and rollback: docs/deployment.md.
+# Stages, environments and rollback: docs/deployment.md.
 name: CI/CD
 
 on:
@@ -28,23 +19,17 @@ on:
         default: false
 
 concurrency:
-  # A dispatch gets its own group so that a rollback is neither queued behind nor replaced by
-  # a push run; the deploy job's own group below still keeps the two from overlapping.
+  # Separate group so a rollback is neither queued behind nor cancelled by a push.
   group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && 'dispatch' || github.ref }}
-  # A new commit on a pull request makes the old run's result worthless, so it is cancelled.
-  # On master it is not: cancelling there could stop an apply or a deploy halfway. Master runs
-  # queue instead, so they also deploy in commit order (only the newest waiting run is kept).
+  # Never cancel on master: it could stop an apply or deploy halfway.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Read-only by default. Each job that needs more -- uploading reports to code scanning,
-# commenting a plan, pushing the image, assuming an AWS role -- asks for exactly that.
 permissions:
   contents: read
 
 jobs:
   changes:
-    # Which stages this run needs. A path filter on the trigger would skip the whole
-    # workflow; this has to decide per job, inside one run.
+    # A trigger path filter would skip the whole workflow; this decides per job.
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -54,9 +39,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-          # Whole history, but commits and trees only: enough for `git diff --name-only`
-          # between any two commits, without downloading every file ever committed. (Hence
-          # `--no-renames` below: rename detection compares contents, and would fetch them.)
+          # Commits and trees only; --no-renames below keeps diff from fetching blobs.
           fetch-depth: 0
           filter: blob:none
 
@@ -70,19 +53,15 @@ jobs:
           case "$EVENT" in
             pull_request) files="$(git diff --name-only --no-renames "$PR_BASE" HEAD)" ;;
             push)
-              # A new branch or a force push has no usable "before": treat everything as
-              # changed rather than guess, which at worst runs an apply with nothing to do.
+              # New branch or force push: no usable "before", so assume infra changed.
               if git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
                 files="$(git diff --name-only --no-renames "$BEFORE" HEAD)"
               else
                 files="infra/app/"
               fi
               ;;
-            # A dispatch applies unless told not to (skip_apply), whatever changed.
             *) files="infra/app/" ;;
           esac
-          # `infra`: anything Terraform reads, or this workflow, which runs it -- linted.
-          # `app`: the root CI plans and applies.
           infra=false; app=false
           if grep -qE '^(infra/|\.github/workflows/ci\.yml$)' <<<"$files"; then infra=true; fi
           if grep -q '^infra/app/' <<<"$files"; then app=true; infra=true; fi
@@ -90,27 +69,16 @@ jobs:
           { echo "infra=$infra"; echo "app=$app"; } >>"$GITHUB_OUTPUT"
 
   analysis:
-    # Static code and security analysis, one check per matrix entry, so they run in
-    # parallel with each other and with `check` below and never add to its time. Each entry
-    # runs one subcommand of scripts/analyze.sh -- the script `make analyze` runs, so a
-    # laptop and this job cannot disagree -- and uploads its SARIF report to the
-    # repository's Security -> Code scanning page. A HIGH/CRITICAL finding fails the entry;
-    # anything lower is only reported there. What each tool covers and how each gate is
-    # defined: docs/static-analysis.md.
     name: analysis (${{ matrix.check }})
-    # Skipped only by a rollback (a dispatch with image_tag): that image already passed
-    # every check when it was built, and re-running them would only delay putting it back.
-    # `inputs` is empty on push and pull_request, so there this is always true.
+    # Skipped on rollback: that image already passed these checks.
     if: inputs.image_tag == ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
-      # Only for upload-sarif. On a pull request from a fork GitHub downgrades this to
-      # read and the upload fails, but the gate step before it has already run.
+      # Fork PRs downgrade this to read; the upload fails but the gate already ran.
       security-events: write
     strategy:
-      # One tool failing must not cancel the others: the point is the whole picture.
       fail-fast: false
       matrix:
         check: [ruff, semgrep, gitleaks, pip-audit, trivy, zizmor]
@@ -119,9 +87,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-          # gitleaks reads commits, not files: it needs the history a pull request adds
-          # (or, on master, all of it). The other checks only need the tree. The condition
-          # is negated on purpose: `== 'gitleaks' && 0 || 1` is always 1, because 0 is falsy.
+          # gitleaks needs history. Negated because `== 'gitleaks' && 0 || 1` is always 1 (0 is falsy).
           fetch-depth: ${{ matrix.check != 'gitleaks' && 1 || 0 }}
 
       - name: Install uv
@@ -133,9 +99,6 @@ jobs:
       - name: Run ${{ matrix.check }}
         env:
           CHECK: ${{ matrix.check }}
-          # On a pull request gitleaks scans only the commits it adds; a push to master
-          # scans the whole history. Passed through env rather than interpolated into the
-          # script, so nothing from the event payload is ever parsed as shell.
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
@@ -145,8 +108,7 @@ jobs:
           scripts/analyze.sh "$CHECK"
 
       - name: Upload to code scanning
-        # Also when the check failed -- that is when the report matters most. pip-audit
-        # writes no SARIF, so its entry has nothing to upload.
+        # Also on failure. pip-audit writes no SARIF.
         if: always() && hashFiles(format('analysis/{0}.sarif', matrix.check)) != ''
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
@@ -154,22 +116,14 @@ jobs:
           category: ${{ matrix.check }}
 
   check:
-    # Same condition as `analysis`, for the same reason.
     if: inputs.image_tag == ''
     runs-on: ubuntu-latest
-    # The suite trains real models and now also exercises Postgres and object storage,
-    # and the first run on a cold cache downloads the embedding model.
     timeout-minutes: 30
 
     services:
       postgres:
-        # pgvector rather than a stock postgres image: the knowledge chunks are a vector
-        # column, so the migrations do not even apply without the extension. Published on
-        # 5433, the port docker-compose.yml uses, so one set of URLs works here and on a
-        # laptop -- the credentials below match that file for the same reason.
-        # `-h 127.0.0.1` on the health check is not redundant: initdb runs a temporary
-        # server that listens on the unix socket only, and a socket-only `pg_isready`
-        # would report healthy while the next step's TCP connection is still refused.
+        # pgvector: the migrations need the extension.
+        # -h 127.0.0.1: initdb's temporary server is socket-only, so a socket check passes too early.
         image: pgvector/pgvector:pg16
         env:
           POSTGRES_USER: collection
@@ -194,18 +148,11 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          # No step pushes, so the token is not left in .git/config for every later step
-          # (and every dependency's install script) to read.
           persist-credentials: false
 
       - name: Start MinIO
-        # Not a `services:` container. A service entry can set an image, environment and
-        # ports but cannot pass a command, and this image's entrypoint does nothing
-        # without `server /data`. The image is the Chainguard build docker-compose.yml
-        # uses, because minio/minio is no longer published to Docker Hub; it ships no
-        # shell and no curl, so there is no in-container health check for the Docker
-        # daemon to run either. Starting it as a step solves both: the command is passed
-        # normally, and readiness is polled from the runner, which does have curl.
+        # Not a service: services cannot pass `server /data`, and the Chainguard image
+        # (minio/minio left Docker Hub) has no shell for a health check.
         run: |
           docker run -d --name minio \
             -p 9000:9000 \
@@ -221,11 +168,7 @@ jobs:
           exit 1
 
       - name: Create the test database
-        # The fixtures migrate this database but cannot create it: the service container
-        # only ever creates POSTGRES_DB, and creating another one is a server operation.
-        # Keeping the suite off DATABASE_URL is the same rule as on a laptop -- the
-        # migration round-trip test downgrades to base, which is not something to do to
-        # the database the pipeline steps below are using.
+        # Service containers only create POSTGRES_DB.
         run: |
           PGPASSWORD=collection psql -v ON_ERROR_STOP=1 \
             -h localhost -p 5433 -U collection -d collection \
@@ -238,27 +181,18 @@ jobs:
           cache-dependency-glob: uv.lock
 
       - name: Install ffmpeg
-        # Not on the runner image. The voice module probes and decodes clips with it, and
-        # without it those tests skip rather than fail -- which would quietly leave the
-        # whole audio path unexercised in CI.
+        # Without ffmpeg the voice tests skip instead of failing.
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
 
       - name: Install dependencies
         run: uv sync --all-extras --frozen
 
       - name: Cache the embedding model
-        # Everything that publishes or retrieves knowledge encodes it with the
-        # sentence-transformer, so the first step that touches `knowledge/` pulls a few
-        # hundred megabytes from Hugging Face. Keyed on the settings module, which is
-        # where the model name and its dimension live.
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/huggingface
           key: hf-${{ runner.os }}-${{ hashFiles('src/collection/config.py') }}
-          # That file also holds settings the model does not depend on, so editing any of
-          # them would otherwise evict a few hundred megabytes. The prefix restores the
-          # last cache whatever the hash, and a model that really did change is simply
-          # fetched into it.
+          # Prefix fallback: unrelated config.py edits must not evict the model cache.
           restore-keys: |
             hf-${{ runner.os }}-
 
@@ -269,38 +203,18 @@ jobs:
         run: uv run ruff format --check src tests
 
       - name: Tests
-        # The suite trains real models, so it is slower than a unit-test suite and the
-        # timeout above is set accordingly.
         env:
-          # Turns the `db_engine` and `bucket` fixtures' skip into a failure. Without it a
-          # misconfigured service here would skip every @pytest.mark.db test and the run
-          # would go green with the tenant guard, the retrieval path, the conversation
-          # record and object storage all unexercised.
+          # Turns DB fixture skips into failures.
           COLLECTION_REQUIRE_DB: "1"
         run: uv run pytest -q -p no:warnings -rs --junit-xml=pytest.xml
 
       - name: Tests again, against an already seeded database
-        # The suite must not depend on a virgin database. It is run over and over against
-        # one database in development, and an assertion about an absolute row count passes
-        # the first time and fails the second -- which is a defect in the test, not in the
-        # code, and one that costs an afternoon to recognise. Four of those were fixed in
-        # this commit's parent, so the property now has to be guarded by something other
-        # than a person remembering to check it.
-        #
-        # The database suite therefore runs a second time against the same database with
-        # the development tenant seeded into it, which is the dirtiest realistic state:
-        # a tenant with its knowledge published, its customers, its receivables and its
-        # objects already committed. The migration round trip is deselected because it
-        # downgrades to base, which would drop exactly the rows this step seeded and leave
-        # the run proving nothing.
+        # Guards against tests that assume an empty database. The round trip is deselected
+        # because its downgrade drops the seed.
         env:
           COLLECTION_REQUIRE_DB: "1"
         run: |
-          # `--deselect` ignores a node id that matches nothing, and says so to nobody.
-          # Renaming that test would orphan the deselect, let the downgrade wipe the seed
-          # mid-run, and leave this step green while proving nothing -- which is the very
-          # kind of silent pass the step exists to catch. So prove the id still resolves
-          # before relying on it.
+          # --deselect silently ignores unknown ids, so fail if the test was renamed.
           ROUND_TRIP=tests/test_db_setup.py::test_migrations_run_to_head_and_back
           uv run pytest -q --collect-only "$ROUND_TRIP" > /dev/null || {
             echo "$ROUND_TRIP no longer exists: update the deselect below."
@@ -311,12 +225,6 @@ jobs:
             -m db --deselect "$ROUND_TRIP"
 
       - name: No test may have skipped
-        # Both runs above, checked in one place because the question is the same for both.
-        # The fixtures already fail rather than skip under COLLECTION_REQUIRE_DB, so this
-        # is for the skip nobody anticipated: a new infrastructure-conditional skip, a
-        # missing ffmpeg, or `test_migrations_run_to_head_and_back` quietly bowing out
-        # because it could not prove the two database URLs differ. A run that skips its way
-        # to green is the thing this whole job exists to prevent.
         run: |
           uv run python - <<'PY'
           import sys
@@ -332,12 +240,7 @@ jobs:
           PY
 
       - name: Pipeline smoke test
-        # Runs the data pipeline end to end on the synthetic source, which needs no
-        # credentials and no network. Catches breakage that unit tests can miss, such as
-        # a report template referring to a column the features no longer produce.
-        # The commands are tenant-scoped and read and write the record and object storage,
-        # so a tenant has to exist first: `tenant seed` creates it, publishes `knowledge/`
-        # into it and activates it, which is exactly what a fresh clone runs.
+        # The commands are tenant-scoped; `tenant seed` creates the tenant.
         env:
           DATA_SOURCE: synthetic
           SYNTHETIC_N_CUSTOMERS: "150"
@@ -354,45 +257,23 @@ jobs:
           uv run collection demo
 
       - name: Retrieval evaluation
-        # Fails if a change to the knowledge base or the retriever drops retrieval quality.
-        # The lexical arm, which reads `knowledge/` as files and needs no tenant; the
-        # pgvector arm that actually serves is covered by the database suite above.
         run: uv run collection rag
 
       - name: Responder evaluation
-        # The template arm only: it needs no API key and no network, and it exercises the
-        # whole generation path -- prompt assembly, answering, escalation and the
-        # faithfulness measure. The LLM arm is run by hand, because a step that calls a
-        # paid API on every pull request is a step that gets removed.
+        # Template arm only: the LLM arm calls a paid API.
         run: uv run collection answer --responder template
 
       - name: Outbound composer evaluation
-        # The template arm only, for the same reason as above. It exercises the whole
-        # outbound path -- terms read from the instalment table, composition, the
-        # compliance checker, the report -- and guards the property the design rests on:
-        # a slot-filling composer must be compliant on every labelled brief.
         run: uv run collection outreach --composer template
 
       - name: Voice transcription evaluation
-        # No model, no audio, no network: the sweep corrupts the labelled transcripts at a
-        # controlled rate and measures what the rest of the pipeline loses. Guards the
-        # control arm -- at zero corruption the references must come through exactly, and
-        # if they do not, the error model and the measures have drifted apart and every
-        # number below is meaningless.
         run: uv run collection voice
 
       - name: Multi-turn evaluation
-        # Context strategies against the labelled dialogues, lexical arms only. Guards
-        # the property the design rests on: adding context must never lose a passage the
-        # customer's own words would have found.
         run: uv run collection answer --conversations --responder template
 
   terraform:
-    # Pull requests that touch Terraform (or this workflow, which runs it): formatting,
-    # `validate` and tflint on both roots. No cloud access -- `init -backend=false` reads no
-    # state -- so it needs nothing beyond the read-only default. infra/bootstrap is only ever
-    # linted here, never planned or applied by CI: it holds the CI roles themselves and is
-    # applied by hand (infra/bootstrap/README.md).
+    # infra/bootstrap holds the CI roles: linted here, applied by hand.
     name: terraform (fmt, validate, tflint)
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.infra == 'true'
@@ -405,10 +286,9 @@ jobs:
 
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
-          # The version the lock files and the roots were last applied with.
+          # The version the lock files were made with.
           terraform_version: 1.17.1
-          # The wrapper rewrites stdout and exit codes for its own outputs; the plan job
-          # below reads `-detailed-exitcode` itself.
+          # The wrapper rewrites exit codes; the plan job reads -detailed-exitcode itself.
           terraform_wrapper: false
 
       - uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
@@ -419,8 +299,6 @@ jobs:
         run: terraform fmt -check -recursive -diff infra
 
       - name: Validate and lint
-        # The shared tflint config uses only the bundled Terraform ruleset, so there is no
-        # plugin to download and nothing to authenticate.
         run: |
           for root in infra/bootstrap infra/app; do
             echo "::group::$root"
@@ -431,14 +309,8 @@ jobs:
           done
 
   plan:
-    # `terraform plan` of infra/app against the real account and state, posted on the pull
-    # request as one comment that every push updates. Through tcc-ci-plan, which trusts the
-    # `pull_request` OIDC subject and is read-only apart from the state lock.
-    #
-    # Deliberately no `environment:`. Naming one would change the token's subject to
-    # `environment:production`, which the plan role does not trust -- and which the apply and
-    # deploy roles do. Fork pull requests get no OIDC token at all, so they are skipped
-    # rather than left to fail.
+    # No `environment:`: it changes the OIDC subject, which tcc-ci-plan does not trust.
+    # Fork PRs get no OIDC token.
     name: terraform plan
     needs: [changes, terraform]
     if: >-
@@ -449,9 +321,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      # The OIDC token traded for tcc-ci-plan credentials.
       id-token: write
-      # Only for the plan comment.
       pull-requests: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -477,19 +347,16 @@ jobs:
           BUDGET_EMAIL: ${{ vars.BUDGET_EMAIL }}
         run: |
           : "${TF_STATE_BUCKET:?repository variable TF_STATE_BUCKET is not set}"
-          # Only when set: to Terraform an empty string is not "no address" but an address,
-          # and the budget would get an empty subscriber.
+          # An empty TF_VAR is an address, not "none".
           if [ -n "$BUDGET_EMAIL" ]; then export TF_VAR_budget_email="$BUDGET_EMAIL"; fi
           terraform init -input=false -no-color -backend-config="bucket=$TF_STATE_BUCKET"
-          # 0 no changes, 2 changes, 1 error. Captured rather than failing here, so the
-          # comment below reports an error too; the last step fails the job.
+          # 0 no changes, 2 changes, 1 error; the last step fails the job.
           set +e
           terraform plan -input=false -no-color -lock-timeout=5m -detailed-exitcode \
             -out=tfplan >plan.log 2>&1
           code=$?
           set -e
           cat plan.log
-          # On success the comment shows the plan itself, without the refresh lines.
           if [ "$code" -ne 1 ]; then terraform show -no-color tfplan >plan.log; fi
           echo "exitcode=$code" >>"$GITHUB_OUTPUT"
 
@@ -503,8 +370,7 @@ jobs:
           SHA: ${{ github.event.pull_request.head.sha }}
           CODE: ${{ steps.plan.outputs.exitcode }}
         run: |
-          # The marker is how the next run finds this comment to edit, rather than adding
-          # one comment per push.
+          # Marker lets later runs edit this comment instead of adding one.
           marker='<!-- terraform-plan:infra/app -->'
           case "$CODE" in
             0) result='No changes.' ;;
@@ -520,7 +386,7 @@ jobs:
             echo '<details><summary>Plan output</summary>'
             echo
             echo '```text'
-            # A comment holds 65,536 characters; the full plan is in the job log.
+            # Comments cap at 65,536 characters.
             head -c 60000 plan.log
             echo
             echo '```'
@@ -540,15 +406,7 @@ jobs:
         run: exit 1
 
   apply:
-    # From here on, master and dispatch only. Every job below states the same three things
-    # in its `if`: nothing before it failed or was cancelled (`failure()` covers every
-    # ancestor, and a job skipped on purpose -- the checks on a rollback, this one when
-    # infra/app did not change -- counts as neither), the ref is master, and it is not a pull
-    # request. The `production` environment's branch rule refuses anything but master too;
-    # checking here keeps a dispatch from another branch from even asking.
-    #
-    # Applies the plan made in this same job, so what is applied is exactly what was printed
-    # to the job summary. Through tcc-ci-apply, which trusts only jobs in `production`.
+    # `failure()` covers every ancestor; a job skipped on purpose counts as neither.
     name: terraform apply
     needs: [changes, analysis, check]
     if: >-
@@ -558,14 +416,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production
-    # Two applies against one state would only fight over its lock: queue them, and never
-    # cancel one halfway through.
     concurrency:
       group: terraform-production
       cancel-in-progress: false
     permissions:
       contents: read
-      # The OIDC token traded for tcc-ci-apply credentials.
       id-token: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -605,11 +460,7 @@ jobs:
         run: terraform apply -input=false -no-color -lock-timeout=5m tfplan
 
   image:
-    # Build this commit's application image, scan it, and only then push it: an image with a
-    # fixable HIGH/CRITICAL vulnerability never reaches GHCR, so it can never be deployed or
-    # rolled back to. Tagged with the full commit SHA -- also baked in as APP_VERSION, the
-    # value /health reports and deploy.sh compares -- and `latest`. Skipped on a rollback,
-    # which deploys an image that already exists.
+    # Scanned before push, so a vulnerable image never reaches GHCR.
     name: image (build, scan, push)
     needs: [analysis, check, apply]
     if: >-
@@ -620,9 +471,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-      # The push to ghcr.io, with this run's own token: no stored registry credential.
       packages: write
-      # The scan's report, to code scanning like every other analysis.
       security-events: write
     env:
       IMAGE: ghcr.io/gabrielforster/tcc
@@ -632,10 +481,7 @@ jobs:
           persist-credentials: false
 
       - name: Free disk space
-        # The image is several GB (CPU torch and the baked-in models) and exists more than
-        # once during this job: BuildKit's cache, the copy loaded into Docker for the scan,
-        # the layers exported to the build cache. The runner's preinstalled SDKs for other
-        # languages are the cheapest room to make.
+        # The image is several GB and exists several times during this job.
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
@@ -646,30 +492,21 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          # The production host is x86_64 (t3.large).
           platforms: linux/amd64
           build-args: APP_VERSION=${{ github.sha }}
           tags: ${{ env.IMAGE }}:${{ github.sha }}
-          # The source label links the GHCR package to this repository, which is what lets
-          # this run's token push to it.
+          # The source label lets this run's token push to the GHCR package.
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-          # Into the local Docker daemon, not the registry: the scan comes first. No
-          # provenance attestation, so what is pushed is the one single-platform image that
-          # was scanned.
+          # Scan before push; no provenance, so the pushed image is the scanned one.
           load: true
           push: false
           provenance: false
-          # Every stage cached -- the dependency and model-download stages above all -- so a
-          # commit that changes only source rebuilds in minutes instead of downloading a few
-          # GB again.
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
       - name: Scan the image
-        # The same script and scanner pin as `analysis (trivy)`, so the same gate:
-        # HIGH/CRITICAL with a fix available fails the job, and nothing is pushed.
         env:
           TRIVY_IMAGE_REF: ${{ env.IMAGE }}:${{ github.sha }}
         run: scripts/analyze.sh trivy-image
@@ -693,10 +530,6 @@ jobs:
           docker push --quiet "$IMAGE:latest"
 
   deploy:
-    # deploy.sh on the instance through SSM Run Command: no SSH, no key, port 22 closed.
-    # scripts/ssm_deploy.sh finds the instance by its tags, sends the command, waits for it
-    # and prints its output; deploy.sh on the host renders .env from SSM, pulls, migrates,
-    # starts the stack and fails unless the API reports the tag it was given.
     name: deploy
     needs: [apply, image]
     if: >-
@@ -707,16 +540,12 @@ jobs:
     environment:
       name: production
       url: https://${{ vars.APP_DOMAIN || 'tcc.gabrielfr.com' }}
-    # Never two deploys at once, whichever run they come from, and never cancel one: a
-    # deploy stopped between `migrate` and `up` leaves the host halfway. A deploy that
-    # arrives while one is running waits; if a third arrives, the waiting one is dropped in
-    # its favour, since only the newest matters.
+    # Never cancel: a deploy stopped between migrate and up leaves the host halfway.
     concurrency:
       group: deploy-production
       cancel-in-progress: false
     permissions:
       contents: read
-      # The OIDC token traded for tcc-ci-deploy credentials.
       id-token: write
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
@@ -732,9 +561,7 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           tag="${INPUT_TAG:-$SHA}"
-          # A full SHA, because the tag is also the commit whose deploy/ bundle the host
-          # downloads and the version /health must report. `latest` or a short SHA would make
-          # all three ambiguous.
+          # Full SHA: it also names the deploy/ bundle and the version /health reports.
           if ! [[ "$tag" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::image_tag must be a full 40-character commit SHA, got '$tag'"
             exit 1
@@ -742,9 +569,7 @@ jobs:
           echo "tag=$tag" >>"$GITHUB_OUTPUT"
 
       - name: Check the image is publicly pullable
-        # The host pulls anonymously, so this asks the same way: no login. Fails here, with a
-        # clear message, if the tag does not exist (a mistyped rollback) or the package is
-        # still private (GHCR's default for a new package).
+        # Anonymous, like the host. New GHCR packages are private.
         env:
           REF: ghcr.io/gabrielforster/tcc:${{ steps.tag.outputs.tag }}
         run: |
@@ -765,17 +590,12 @@ jobs:
         run: scripts/ssm_deploy.sh "$TAG"
 
   smoke:
-    # From the outside, the way a visitor arrives: DNS, TLS, Caddy, then the API. deploy.sh
-    # already checked the version from inside the box; this catches what it cannot see -- a
-    # DNS record pointing elsewhere, a certificate Caddy could not obtain, a route that does
-    # not reach the API. Retries, because a first deploy may still be getting its
-    # certificate.
+    # Retries: a first deploy may still be getting its certificate.
     name: smoke
     needs: deploy
     if: ${{ !cancelled() && needs.deploy.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Nothing from the repository, no token: one curl.
     permissions: {}
     steps:
       - name: GET /health

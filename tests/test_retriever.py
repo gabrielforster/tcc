@@ -15,8 +15,6 @@ from collection.rag.store import publish_document
 
 
 class BagOfWords(Embedder):
-    """Deterministic and offline: each word hashes to one dimension, so overlap is cosine."""
-
     name = "bag-of-words"
 
     def fit(self, texts):
@@ -106,14 +104,12 @@ def test_search_excludes_internal_audience_documents(db):
     assert [hit.document_id for hit in hits] == ["faq.md"]
     assert all("trinta" not in hit.text for hit in hits)
 
-    # Editing the internal document without naming an audience keeps it internal.
     _publish(scope, "alcada.md", "desconto maximo de quarenta por cento")
     assert all(
         "quarenta" not in hit.text
         for hit in PgVectorRetriever(scope).search("desconto maximo de quarenta", top_k=10)
     )
 
-    # Flipping it to customer is the only way back in, and then it is served.
     document = scope.all(KnowledgeDocument, KnowledgeDocument.path == "alcada.md")[0]
     document.audience = Audience.CUSTOMER
     scope.session.flush()

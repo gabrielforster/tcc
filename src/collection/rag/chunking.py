@@ -1,16 +1,4 @@
-"""Splitting documents into retrievable chunks.
-
-The schedule specifies 500-1000 token chunks with 50-100 tokens of overlap, and that is
-what this implements. Two choices worth stating:
-
-* **Splitting respects structure before size.** A chunk that ends mid-sentence retrieves
-  badly and reads worse when quoted back to a customer, so paragraphs are kept whole
-  wherever they fit and only oversized paragraphs are split on sentence boundaries.
-* **"Token" here means whitespace-delimited word.** The real tokenizer depends on the model
-  that will eventually consume these chunks, and pinning one now would be a false
-  precision; the ratio for Portuguese text is roughly 1.3 tokens per word, so the
-  configured range lands comfortably inside a typical context budget either way.
-"""
+"""Paragraph-preserving chunking. "Token" means whitespace-delimited word (~1.3 tokens in pt-BR)."""
 
 import re
 from dataclasses import dataclass, field
@@ -55,7 +43,6 @@ def chunk_text(
     max_words: int = MAX_CHUNK_WORDS,
     overlap: int = OVERLAP_WORDS,
 ) -> list[Chunk]:
-    """Chunk a document, keeping paragraphs intact where they fit."""
     metadata = metadata or {}
     units = _units(text, max_words)
 
@@ -78,7 +65,6 @@ def chunk_text(
 
 
 def _units(text: str, max_words: int) -> list[str]:
-    """Paragraphs, with oversized ones broken on sentence boundaries."""
     units: list[str] = []
     for paragraph in split_paragraphs(text):
         if len(paragraph.split()) <= max_words:
@@ -99,12 +85,7 @@ def _units(text: str, max_words: int) -> list[str]:
 
 
 def _hard_split(text: str, max_words: int) -> list[str]:
-    """Last resort for text with no usable boundaries.
-
-    Extracted PDF text and long tables often arrive as one unpunctuated run. Without this,
-    such a document would pass through as a single chunk far over the size limit and blow
-    whatever context budget the model has.
-    """
+    # Unpunctuated runs (PDF extracts, tables) would otherwise become one huge chunk.
     words = text.split()
     if len(words) <= max_words:
         return [text]
@@ -112,7 +93,6 @@ def _hard_split(text: str, max_words: int) -> list[str]:
 
 
 def _carry_over(current: list[str], overlap: int) -> list[str]:
-    """The tail of the previous chunk, repeated so context is not cut at the seam."""
     if overlap <= 0:
         return []
     carried: list[str] = []

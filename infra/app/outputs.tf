@@ -18,9 +18,7 @@ output "data_volume_id" {
   value       = aws_ebs_volume.data.id
 }
 
-# The records Gabriel creates by hand in Cloudflare. DNS only (grey cloud): the Cloudflare
-# proxy carries HTTP but not WebRTC/TURN UDP, and Caddy needs to answer the ACME challenge
-# itself.
+# DNS only: the Cloudflare proxy cannot carry WebRTC/TURN UDP or let Caddy answer ACME.
 output "dns_records" {
   description = "Cloudflare records to create (type A, DNS only)."
   value = {

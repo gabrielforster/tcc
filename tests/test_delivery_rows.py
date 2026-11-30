@@ -1,11 +1,3 @@
-"""The delivery ladder on rows: the in-memory log's contract, kept by the database version.
-
-`tests/test_channels.py` pins the ladder for `DeliveryLog`; these are the same properties
-asked of `DatabaseDeliveryLog`, plus what only rows can get wrong: that each rung stamps
-its own column, that a delivery cannot point at another tenant's conversation, and that two
-reports racing for one row cannot leave it contradicting itself.
-"""
-
 import threading
 import uuid
 from datetime import UTC, datetime
@@ -40,8 +32,6 @@ def _conversation(scope: TenantScope) -> Conversation:
 
 
 class _Clock:
-    """A clock that moves only when told to, so each rung gets a distinguishable stamp."""
-
     def __init__(self) -> None:
         self.now = 1_800_000_000.0
 
@@ -106,7 +96,6 @@ def test_repeating_the_current_status_is_a_no_op(db):
     clock.now += 10
     again = log.advance(rec.id, DeliveryStatus.LIDA)
     assert again == first
-    # The retry must not restamp: the record says when the claim first arrived.
     assert again.at == first.at
 
 
@@ -187,11 +176,7 @@ def test_a_delivery_cannot_point_at_another_tenants_conversation(db):
 
 @pytest.fixture
 def committed_delivery(db_engine):
-    """A delivery committed for real, because a race needs two connections to see it.
-
-    The `db` fixture's rolled-back transaction is invisible to a second connection, so
-    this one cleans up by hand.
-    """
+    """Committed for real: a second connection cannot see the `db` fixture's transaction."""
     slug = f"race-{uuid.uuid4().hex[:8]}"
     with Session(db_engine) as session:
         tenant = Tenant(name=slug, slug=slug)
@@ -211,17 +196,11 @@ def committed_delivery(db_engine):
 
 @pytest.mark.db
 def test_a_late_report_racing_a_reply_cannot_move_the_row_backwards(committed_delivery):
-    """A reply holds the row; a client's LIDA retry arrives meanwhile and must lose.
-
-    Without the row lock the retry would read `enviada`, pass the ladder check, and
-    overwrite `respondida` once the reply committed. With it, the retry waits, re-reads
-    `respondida`, and is refused as a late report.
-    """
     engine, tenant_id, delivery_id = committed_delivery
     reply = Session(engine)
     try:
         reply_log = DatabaseDeliveryLog(TenantScope(reply, tenant_id))
-        reply_log.advance(delivery_id, DeliveryStatus.RESPONDIDA)  # row lock held, uncommitted
+        reply_log.advance(delivery_id, DeliveryStatus.RESPONDIDA)
 
         outcome: dict[str, object] = {}
         started = threading.Event()
@@ -241,13 +220,10 @@ def test_a_late_report_racing_a_reply_cannot_move_the_row_backwards(committed_de
         worker.start()
         started.wait(5)
         worker.join(0.5)
-        # Only a precondition: a thread blocked on the UPDATE is alive with or without the
-        # lock. The outcome assertions below are what prove the lock did its job.
         assert worker.is_alive(), "the late report finished before the reply committed"
         reply.commit()
     finally:
-        # A failure above must not leave the row lock held, or the worker and the
-        # fixture's cleanup would block forever instead of the test failing.
+        # Release the row lock on failure, or the worker and cleanup block forever.
         reply.rollback()
         reply.close()
     worker.join(10)

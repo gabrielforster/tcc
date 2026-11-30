@@ -1,14 +1,3 @@
-"""The pipeline against the record: rows and objects, and no file left behind.
-
-`bucket` and `db` give a throwaway bucket and a transaction that is rolled back, so a
-run here leaves nothing in the developer's data. A tenant's session serves one tenant and
-a platform session serves none, so each gets its own `Session` over the test transaction,
-the way `test_object_store` does it.
-
-Training six real models takes about ten seconds, so the fitted result is shared by the
-tests that need a model and each of them publishes it into its own transaction.
-"""
-
 import io
 import re
 
@@ -43,8 +32,6 @@ from collection.storage.objects import ObjectStore
 
 
 class _Fixed(DataSource):
-    """A source that hands back a dataset already in memory."""
-
     name = "fixed"
 
     def __init__(self, dataset: RawDataset) -> None:
@@ -69,18 +56,11 @@ def _platform(db: Session) -> Session:
 
 
 @pytest.fixture(autouse=True)
-def _own_bucket(bucket):
-    """Every test here writes objects; none may reach the configured bucket."""
+def _own_bucket(bucket): ...
 
 
 @pytest.fixture(scope="module")
 def fitted(dataset, tenant_id):
-    """A platform model, fitted on one tenant's frames.
-
-    Which tenant does not matter: the pseudonym is the grouping key for a customer's
-    receivables, never a feature, so a model fitted on one tenant's frames scores
-    another's.
-    """
     from collection.data.anonymize import anonymize
 
     return fit_task("default", anonymize(dataset, tenant=tenant_id), source="fixed", tune=False)
@@ -96,8 +76,6 @@ def test_ingest_writes_customers_and_receivables_for_the_tenant(db, dataset):
     assert isinstance(report, IngestReport)
     assert report.customers == len(dataset.customers) == len(scope.all(Customer))
     assert report.receivables == len(dataset.invoices) == len(scope.all(Receivable))
-    # The pseudonym is the identifier the anonymised tables carry, so a score computed on
-    # them can be mapped back to the customer row and to no one else's.
     external = dataset.customers["customer_id"].iloc[0]
     customer = scope.all(Customer, Customer.external_id == external)[0]
     assert customer.pseudonym.startswith("cus_")
@@ -120,9 +98,6 @@ def test_ingesting_twice_replaces_receivables_instead_of_doubling_them(db, datas
 def test_ingest_stores_the_raw_frame_as_an_object_and_writes_no_file(
     db, dataset, fitted, tmp_path, monkeypatch
 ):
-    """The window covers a whole run: ingest, publishing a model, and scoring with it."""
-    # `dir_raw` is the only path left, and it is a download cache: a pipeline run must
-    # not write there either.
     cache = tmp_path / "dir_raw"
     cache.mkdir()
     monkeypatch.setattr(settings, "dir_raw", cache)
@@ -137,7 +112,6 @@ def test_ingest_stores_the_raw_frame_as_an_object_and_writes_no_file(
     import pandas as pd
 
     frame = pd.read_parquet(io.BytesIO(raw))
-    # The raw frame is the one that still carries the direct identifiers.
     assert "name" in frame.columns
     assert len(frame) == len(dataset.customers)
     kinds = {row.kind for row in scope.all(StoredObject)}
@@ -150,7 +124,6 @@ def test_ingest_stores_the_raw_frame_as_an_object_and_writes_no_file(
 
 @pytest.mark.db
 def test_extract_stores_only_the_raw_frames_and_anonymizes_nothing(db, dataset):
-    """`extract` is the first half of `ingest`: nothing past the raw layer exists after it."""
     scope = _scope(db, "one")
 
     extracted = extract(scope, _Fixed(dataset))
@@ -244,7 +217,6 @@ def test_training_records_a_platform_model_row_with_an_artifact_key(db, fitted):
     assert bundle["target"] == fitted.result.target
     assert bundle["features"] == fitted.result.feature_columns
     assert hasattr(bundle["pipeline"], "predict_proba")
-    # A model belongs to the platform: its row is not tied to any tenant.
     assert not hasattr(PlatformModel, "tenant_id")
 
 
@@ -273,8 +245,6 @@ def test_scoring_writes_one_score_per_customer_against_that_model_version(db, da
     scope = _scope(db, "one")
     ingest(scope, _Fixed(dataset))
     model = publish(fitted, session=_platform(db))
-    # Same transaction, different session: the model row is visible to the tenant's
-    # session because it is not a tenant-scoped table.
 
     written = score_customers(scope, "default")
 
@@ -286,14 +256,12 @@ def test_scoring_writes_one_score_per_customer_against_that_model_version(db, da
     assert all(s.customer_id in customers for s in scores)
     assert all(0.0 <= s.score <= 1.0 for s in scores)
     assert all(s.scored_at is not None for s in scores)
-    # Scoring again against the same version replaces, never doubles.
     assert score_customers(scope, "default") == written
     assert scope.session.scalar(select(func.count()).select_from(CustomerScore)) == written
 
 
 @pytest.mark.db
 def test_scoring_refuses_when_the_frames_were_anonymized_under_another_key(db, dataset, fitted):
-    """A stale `interim/` object matches no row, and silently writing nothing hides it."""
     scope = _scope(db, "one")
     ingest(scope, _Fixed(dataset))
     publish(fitted, session=_platform(db))
@@ -307,7 +275,6 @@ def test_scoring_refuses_when_the_frames_were_anonymized_under_another_key(db, d
 
 @pytest.mark.db
 def test_two_tenants_ingesting_the_same_source_share_no_pseudonym(db, dataset):
-    """The pseudonym must not be a key that joins one tenant's customers to another's."""
     mine = _scope(db, "one")
     theirs = _scope(db, "two")
 

@@ -1,38 +1,4 @@
-"""Run one arm over one population, a day at a time, and record every contact.
-
-The three arms differ in **whom they reach and through what**, never in which rules they
-obey. Every arm's contacts go through the same `ContactPolicy`, the one the proactive agent
-uses: the legal limits are not a feature of the system under test, a human team is held to
-them too, and crediting the system with avoiding violations the baseline was allowed to
-commit would measure the rules twice. Compliance is checked afterwards by `audit`, which
-re-derives each rule from the contact log without calling the policy -- so it is a check on
-the implementation, and it must read zero in every arm.
-
-The arms (docs/experiment-protocol.md §2):
-
-* **manual** -- a collector working the overdue book oldest-first, by phone, on weekdays,
-  up to a daily capacity. What a small collection desk does today.
-* **semi** -- the rules engine and the stage templates without prediction: every overdue
-  receivable is contacted whenever the rules allow, oldest first, on the stage's channel.
-* **full** -- the system: the same rules and templates, plus the predictive module. It
-  ranks the overdue book by expected value (the response curve x amount x risk, less the
-  channel's cost) and sends a preventive reminder before the due date to the receivables
-  the default model flags.
-* **ranked** -- an ablation: the system without the reminders, so the two halves of what
-  prediction adds can be told apart.
-
-How a contact is answered (§3) is the same function for every arm:
-
-* it **converts** -- the customer pays -- with the attempt's response rate measured in the
-  Bank Marketing data, scaled by how the customer's propensity compares to the book's;
-* or the customer disputes, or opts out, at the rates the synthetic generator uses;
-* or nothing happens.
-
-A conversion brings the payment forward to the contact day plus a short lag, never later
-than the customer would have paid anyway. A contact on someone who was going to pay
-tomorrow therefore buys nothing and still costs its price: that is the waste prediction is
-supposed to avoid.
-"""
+"""Run one arm over one population, a day at a time, and record every contact."""
 
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -50,12 +16,10 @@ from collection.rules.policy import (
 
 ARMS = ("none", "manual", "semi", "ranked", "full")
 
-#: When the day's contacts are made, local time: inside every permitted window, Saturdays
-#: included, so a refusal is about the day or the history and never about the hour.
+#: Inside every permitted window, Saturdays included, so no refusal is about the hour.
 CONTACT_TIME = time(10, 0)
 #: A person's time per call, priced: about six minutes at R$ 25/h loaded (§3.4).
 MANUAL_LABOUR_COST = 2.50
-#: The preventive reminder goes this many days before the due date.
 PREVENTIVE_LEAD_DAYS = 3
 #: Share of the cohort the default model flags for a preventive reminder: the top quintile.
 PREVENTIVE_SHARE = 0.20
@@ -68,17 +32,12 @@ OPT_OUT_SHARE = 0.05
 
 @dataclass(frozen=True)
 class Response:
-    """How a contact is answered. Defaults are the main analysis; the fields are the
-    sensitivity knobs."""
-
-    #: Scale the conversion by propensity / mean propensity. Off means everyone converts at
-    #: the population's average rate, so ranking can only help through amount and risk.
+    #: Off means everyone converts at the population's average rate.
     heterogeneous: bool = True
-    #: Multiplier on conversion for written channels. Bank Marketing measured phone calls.
+    #: Bank Marketing measured phone calls; this scales written channels.
     chat_factor: float = 1.0
 
 
-#: The main analysis' response model.
 MAIN = Response()
 
 
@@ -102,11 +61,8 @@ class Run:
     seed: int
     capacity: int | None
     contacts: list[Contact] = field(default_factory=list)
-    #: The day each receivable was finally paid, or None.
     paid: list[date | None] = field(default_factory=list)
     denials: dict[str, int] = field(default_factory=lambda: defaultdict(int))
-    #: The state the auditor needs: when each customer opted out or disputed, when each
-    #: receivable's grace began.
     opted_out_at: dict[str, datetime] = field(default_factory=dict)
     disputed_at: dict[int, datetime] = field(default_factory=dict)
     promised_at: dict[int, datetime] = field(default_factory=dict)
@@ -152,11 +108,7 @@ def _preventive_threshold(population: Population) -> float:
 def _candidates(
     arm: str, population: Population, state: _State, day: date, threshold: float
 ) -> list[tuple[Visible, bool]]:
-    """The arm's ordered worklist for the day, as (receivable, preventive).
-
-    Reads `Visible` and the system's own record (attempts, paid, disputed) and nothing
-    else: no arm can see a latent propensity or an untreated payment date.
-    """
+    """The arm's ordered worklist for the day, as (receivable, preventive)."""
     open_items = [
         v
         for v in population.visible
@@ -164,11 +116,9 @@ def _candidates(
     ]
     overdue = [v for v in open_items if day > v.due]
     if arm in ("manual", "semi"):
-        # Oldest debt first: the order a desk without a model works in.
+        # Oldest debt first, as a desk without a model works.
         return [(v, False) for v in sorted(overdue, key=lambda v: (v.due, v.invoice_id))]
 
-    # ranked and full: expected value of the next attempt, as the policy's own estimate
-    # prices it. Only full adds the preventive reminders.
     def value(v: Visible, risk: float, channel: str) -> float:
         attempt = state.attempts[v.index] + 1
         return response_rate_for_attempt(attempt) * v.amount * risk - CHANNEL_COST[channel]
@@ -217,7 +167,6 @@ def simulate(
         opted_out={v.customer_id for v in population.visible if v.opted_out},
     )
     run = Run(arm=arm, seed=population.seed, capacity=capacity)
-    # Opted out before the horizon began: on the record from the first minute.
     opened = policy.window.localise(datetime.combine(population.start, time(0, 0)))
     for customer_id in state.opted_out:
         run.opted_out_at[customer_id] = opened
@@ -283,8 +232,7 @@ def _contact(
     if channel != "voice":
         rate *= response.chat_factor
     convert = min(rate, MAX_CONVERSION)
-    # An answered contact, as the synthetic generator answers one, splits into dispute and
-    # opt-out shares; the conversion itself comes from Bank Marketing instead.
+    # Dispute and opt-out shares from the generator; conversion from Bank Marketing.
     answered = min(max(0.25 + 0.5 * latent.propensity, 0.05), 0.9)
     dispute = answered * DISPUTE_SHARE
     opt_out = answered * OPT_OUT_SHARE

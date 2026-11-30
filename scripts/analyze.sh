@@ -1,30 +1,16 @@
 #!/usr/bin/env bash
-# Static code and security analysis: the same commands in CI and on a laptop.
+# Static and security analysis; CI runs one check per job, `make analyze` runs them all.
 #
-#   scripts/analyze.sh              # every check, in order
-#   scripts/analyze.sh semgrep      # one of: ruff semgrep gitleaks pip-audit trivy zizmor
-#   GITLEAKS_LOG_OPTS="base..head" scripts/analyze.sh gitleaks   # only a range of commits
+#   scripts/analyze.sh [ruff|semgrep|gitleaks|pip-audit|trivy|zizmor|trivy-image]
+#   GITLEAKS_LOG_OPTS="base..head" scripts/analyze.sh gitleaks
 #   TRIVY_IMAGE_REF=ghcr.io/gabrielforster/tcc:<sha> scripts/analyze.sh trivy-image
-#
-# `trivy-image` scans a built image, so it is not part of the default run: CI calls it in
-# the image job, between `docker build` and `docker push`.
-#
-# CI calls this script one check per step rather than repeating the commands in the
-# workflow, so `make analyze` cannot drift from what gates a pull request. Each check
-# writes a SARIF report to analysis/ (git-ignored), which the workflow uploads to GitHub
-# code scanning, and exits non-zero only on a HIGH or CRITICAL finding (see
-# docs/static-analysis.md for what that means per tool).
-#
-# Every tool is pinned here and nowhere else. The Python ones run through `uvx` (cached by
-# uv after the first run); gitleaks and Trivy are Go binaries and run as their published
-# images, pinned by digest, so the only thing to have installed is uv and Docker.
 set -euo pipefail
 
 SEMGREP_VERSION=1.185.0
 PIP_AUDIT_VERSION=2.10.1
 ZIZMOR_VERSION=1.32.0
 GITLEAKS_IMAGE=ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
-# ghcr.io rather than Docker Hub: the same image, and not subject to Hub's pull limits.
+# ghcr.io: not subject to Docker Hub pull limits.
 TRIVY_IMAGE=ghcr.io/aquasecurity/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -34,16 +20,11 @@ cd "$root"
 
 gate() { python3 "$root/scripts/sarif_gate.py" "$@"; }
 
-# Each check runs as `run_x || failed+=(x)`, and bash suspends `set -e` inside a function
-# called that way. So every step below ends in `|| return 1`, and each check deletes its
-# previous report first: a scanner that crashed must not leave last run's clean SARIF for
-# the gate to pass on.
+# `run_x || failed+=(x)` suspends `set -e` inside the function, hence `|| return 1`.
+# Old reports are deleted first so a crashed scanner cannot pass on a stale SARIF.
 
 run_ruff() {
-  # The project's own ruff, at the version uv.lock pins: the Bandit (`S`) rules and the
-  # rest of the configured set, so a finding here is exactly a finding in the `check` job.
-  # The SARIF copy is for code scanning; `--exit-zero` on it because the second, plain run
-  # is the gate and prints the findings readably.
+  # SARIF for code scanning; the second, plain run is the gate.
   rm -f "$out/ruff.sarif"
   uv run --frozen --only-group dev ruff check src tests \
     --output-format sarif --output-file "$out/ruff.sarif" --exit-zero || return 1
@@ -51,9 +32,6 @@ run_ruff() {
 }
 
 run_semgrep() {
-  # Registry rulesets, fetched from semgrep.dev on each run (no account, no token):
-  # Python-specific rules, the OWASP Top 10 mapping and hard-coded secrets. Metrics off: the
-  # CLI otherwise reports usage back to Semgrep.
   rm -f "$out/semgrep.sarif"
   uvx "semgrep==$SEMGREP_VERSION" scan --metrics off --quiet --disable-version-check \
     --config p/python --config p/owasp-top-ten --config p/secrets \
@@ -62,9 +40,7 @@ run_semgrep() {
 }
 
 run_gitleaks() {
-  # The whole history by default: a secret deleted in a later commit is still published.
-  # In a git worktree `.git` is a file pointing into the main checkout's `.git`, so that
-  # directory is mounted at the same path for git inside the container to follow.
+  # In a worktree `.git` points into the main checkout, so mount that path too.
   rm -f "$out/gitleaks.sarif"
   local common
   common="$(cd "$(git rev-parse --git-common-dir)" && pwd)" || return 1
@@ -72,17 +48,14 @@ run_gitleaks() {
   if [ -n "${GITLEAKS_LOG_OPTS:-}" ]; then
     args+=(--log-opts "$GITLEAKS_LOG_OPTS")
   fi
-  # Every leak fails: gitleaks has no severity, and there is no harmless committed secret.
+  # gitleaks has no severity: every leak fails.
   docker run --rm --user "$(id -u):$(id -g)" \
     -v "$root:/repo:ro" -v "$common:$common:ro" -v "$out:/out" \
     "$GITLEAKS_IMAGE" "${args[@]}" || return 1
 }
 
 run_pip_audit() {
-  # The exact versions uv.lock resolves for every extra, hashes included, audited against
-  # the PyPI advisory database without installing anything (`--disable-pip`). PyPI
-  # advisories mostly carry no severity, so any known vulnerability fails; one that has to
-  # be accepted is added as `--ignore-vuln <ID>` here, with its reason above it.
+  # PyPI advisories mostly lack severity, so any known vulnerability fails.
   rm -f "$out/requirements.txt"
   uv export --frozen --all-extras --no-emit-project --quiet -o "$out/requirements.txt" ||
     return 1
@@ -91,12 +64,6 @@ run_pip_audit() {
 }
 
 run_trivy() {
-  # `fs` with two scanners: `misconfig` checks every Dockerfile, Terraform root,
-  # Kubernetes manifest and Helm chart in the tree (infra/ and the app's Dockerfile are
-  # picked up as they land, with no change here), and `vuln` reads uv.lock -- a second,
-  # severity-rated opinion on the dependencies, which pip-audit cannot give. The image
-  # itself is scanned by `trivy-image` below, where it is built. The cache keeps the
-  # 130 MB vulnerability database between runs.
   rm -f "$out/trivy.sarif"
   local cache="${TRIVY_CACHE_DIR:-$HOME/.cache/trivy}"
   mkdir -p "$cache" || return 1
@@ -109,12 +76,7 @@ run_trivy() {
 }
 
 run_trivy_image() {
-  # The image as it will run: the base image's OS packages and the Python packages as
-  # installed, which `fs` cannot see. Same scanner image, cache and gate -- a HIGH/CRITICAL
-  # fails it -- plus `--ignore-unfixed`: a vulnerability Debian has not patched yet has no
-  # fix to apply, and would otherwise block every deploy until upstream ships one. The image
-  # is read from the local Docker daemon through its socket; the scanner joins the socket's
-  # group rather than running as root.
+  # --ignore-unfixed: an unpatched Debian CVE would otherwise block every deploy.
   rm -f "$out/trivy-image.sarif"
   if [ -z "${TRIVY_IMAGE_REF:-}" ]; then
     echo "trivy-image: set TRIVY_IMAGE_REF to the image to scan" >&2
@@ -131,11 +93,7 @@ run_trivy_image() {
 }
 
 run_zizmor() {
-  # GitHub Actions' own attack surface: unpinned actions, template injection, credentials
-  # left in the checkout, over-broad token permissions. Offline: the online audits need a
-  # GitHub token and only add checks on the pinned actions' upstream repositories.
-  # zizmor exits non-zero whenever it finds anything at all, so its status is ignored and
-  # the gate decides; a crash leaves an empty report, which the gate refuses as unreadable.
+  # zizmor exits non-zero on any finding; the gate decides, and refuses an empty report.
   rm -f "$out/zizmor.sarif"
   uvx "zizmor==$ZIZMOR_VERSION" --offline --format sarif .github/workflows \
     >"$out/zizmor.sarif" || true

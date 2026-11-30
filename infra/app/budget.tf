@@ -1,7 +1,4 @@
-# Account-wide monthly cost budget, not filtered by the Project tag: the point is to catch
-# anything that costs money in this account, including something created outside Terraform.
-# Expected spend is ~US$68/month (README.md), so the default US$80 leaves headroom for
-# traffic and still fires on a forgotten resource or an instance-type mistake.
+# Account-wide on purpose: also catches resources created outside Terraform.
 resource "aws_budgets_budget" "monthly" {
   name         = "tcc-monthly"
   budget_type  = "COST"
@@ -26,8 +23,7 @@ resource "aws_budgets_budget" "monthly" {
   }
 }
 
-# Without an address the budget still tracks spend but alerts nobody; say so on every plan
-# rather than fail it, so a missing CI variable does not block an unrelated apply.
+# Warn rather than fail, so a missing CI variable does not block an unrelated apply.
 check "budget_alerts_have_a_recipient" {
   assert {
     condition     = var.budget_email != null

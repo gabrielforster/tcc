@@ -1,27 +1,8 @@
 """Publishing knowledge: the one write path into the versioned tables.
 
-A version's vectors are computed here, once, and never again. Recomputing them later
-would let a model upgrade or a library bump change what a past answer's citation points
-at, so an edit adds a version and leaves the old ones alone.
-
-The hash is taken over the normalised body (Unicode NFC, `\\n` line endings, no trailing
-whitespace, no leading or trailing blank lines) so that an editor that re-saves a file
-with different line endings does not mint a version nobody wrote. The normalised text is
-what is stored and chunked, so the hash always describes the stored body.
-
-`title` and `audience` are mutable metadata on the document row and sit outside the
-version audit trail: changing them does not mint a version, and what applied when an old
-answer was generated is not recorded. That is deliberate for `audience`. It is an
-access-control decision that has to take effect immediately and for every version at
-once; if marking a document internal only bound future versions, the response to a live
-disclosure would be to mint a version, which is slower and leaves the old one still
-serving. Immediate and retroactive is the safe direction.
-
-Because of that, `audience` is `None` by default and `None` never changes an existing
-document: a caller that edits an internal document and says nothing must not make the
-discount ceilings retrievable by customers. A new document defaults to CUSTOMER, and
-widening INTERNAL to CUSTOMER requires the caller to ask for it by name. An unchanged
-body is returned as the existing version, with any explicit title or audience applied.
+Vectors are computed once per version and never recomputed. `audience` lives on the document
+row and applies to every version immediately; `None` leaves it unchanged, so editing an
+internal document never widens it to customers by accident.
 """
 
 import hashlib
@@ -59,20 +40,14 @@ def publish_document(
     body: str,
     audience: Audience | None = None,
 ) -> KnowledgeVersion:
-    """Version 1, or version N+1 with its own chunks and vectors; the current one if unchanged."""
     text = normalise(body)
     if not text:
         raise ValueError(f"{path} has an empty body; a version with no chunks retrieves nothing")
     digest = content_hash(text)
     session = scope.session
 
-    # Lock the document row for the rest of the transaction. The next number is read as
-    # max+1 and the embedding runs before commit, so without it two publishers overlap for
-    # as long as model inference takes; the unique constraint would stop the duplicate but
-    # fail one of them, where a lock simply makes the second wait and then see version N.
-    # A first publish has no row to lock; it is protected by UNIQUE (tenant_id, path)
-    # instead, so of two concurrent first publishes the loser gets an IntegrityError and
-    # is expected to retry.
+    # Row lock serialises version numbering across the slow embedding step. A first publish
+    # has no row; UNIQUE (tenant_id, path) makes the loser raise IntegrityError and retry.
     document = list(
         session.scalars(
             scope.select(KnowledgeDocument).where(KnowledgeDocument.path == path).with_for_update()

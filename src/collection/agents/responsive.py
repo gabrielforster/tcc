@@ -1,23 +1,4 @@
-"""The responsive agent: answers a customer, grounded in retrieved documents.
-
-Replaces the last stub. The flow is deliberately explicit, because each step is separately
-measurable and the paper needs them to be:
-
-1. **classify** the message (intent + confidence margin);
-2. **decide whether to escalate** — before answering, not after;
-3. **retrieve** the passages that bear on the question;
-4. **compose** an answer from those passages, citing them.
-
-Step 4 is behind a `Responder` interface. The default composes a templated answer that
-quotes what was retrieved and cites the source document; it invents nothing, which makes it
-a safe default and an honest baseline. An LLM responder drops into the same seam, and the
-comparison between them is a result the paper can report -- the retrieval stays identical,
-so any difference is attributable to generation alone.
-
-Escalation is checked *before* answering because the cases that need a human -- a disputed
-debt, a discount beyond the approval limit, a message nobody understood -- are exactly the
-ones where a confident automated answer does the most damage.
-"""
+"""Responsive agent: classify, escalate, retrieve, compose a grounded answer."""
 
 import time
 from abc import ABC, abstractmethod
@@ -55,15 +36,11 @@ from collection.voice.transcribe import (
     needs_confirmation,
 )
 
-#: Intents that always go to a human, per knowledge/limites-de-alcada.md.
+# Per knowledge/limites-de-alcada.md.
 ALWAYS_ESCALATE = frozenset({Intent.DISPUTE})
-#: Answered directly; retrieval would only return something irrelevant to quote back.
 SMALL_TALK_REPLY = "Olá! Posso ajudar com a sua pendência, um parcelamento ou a segunda via."
-#: Read back to the customer before anything is acted on, when the message arrived as
-#: audio and carries a figure. Spoken numbers do not survive recognition error -- see the
-#: sweep in docs/voice.md -- and a misheard amount is indistinguishable from a correct one.
+# Spoken figures are read back: recognition error on numbers is high (docs/voice.md).
 CONFIRM_PREFIX = 'Entendi: "{transcript}". Confirma que é isso?'
-#: Consecutive unclear messages before handing over.
 UNCLEAR_LIMIT = 3
 
 
@@ -72,8 +49,6 @@ class Answer:
     text: str
     citations: list[str] = field(default_factory=list)
     grounded: bool = True
-    #: Which responder wrote this. Carried on the answer so an evaluation run cannot
-    #: report a templated fallback under the LLM's name.
     responder: str = "template"
 
 
@@ -89,22 +64,10 @@ class Responder(ABC):
         history: Conversation | None = None,
         *,
         max_words: int | None = None,
-    ) -> Answer:
-        """Compose an answer from the retrieved passages, in the context of the thread.
-
-        `max_words` is set when the reply will be heard rather than read: the channel says
-        how much it can carry, and the responder -- not the channel -- decides what fits.
-        `None` is a reader, and the answer is whatever the responder would always write.
-        """
+    ) -> Answer: ...
 
 
 class TemplateResponder(Responder):
-    """Quotes what was retrieved and cites it. Invents nothing.
-
-    The honest baseline: it cannot hallucinate because it does not generate. What it can do
-    is answer awkwardly, which is the trade the comparison against an LLM will quantify.
-    """
-
     name = "template"
 
     OPENERS = {
@@ -126,9 +89,6 @@ class TemplateResponder(Responder):
         *,
         max_words: int | None = None,
     ) -> Answer:
-        # The template quotes passages, so the thread changes nothing for it: history is
-        # accepted to satisfy the interface and deliberately unused. That is also what
-        # makes it the control arm for the multi-turn comparison.
         if not passages:
             return Answer(
                 text=(
@@ -153,11 +113,6 @@ class TemplateResponder(Responder):
     def _spoken(
         self, message: str, opener: str, passages: list[Retrieved], max_words: int
     ) -> Answer:
-        """The same quotation, cut to the sentences that answer, for a listener.
-
-        No `Fonte:` line: a file name read aloud tells the customer nothing. The documents
-        stay on `citations`, so the call record still says where the words came from.
-        """
         chosen = select(message, passages, max_words - spoken_words(opener))
         return Answer(
             text=" ".join([opener, *(sentence.text for sentence in chosen)]),
@@ -175,11 +130,7 @@ class Reply:
     escalated: bool
     escalation_reason: str | None
     latency_ms: float
-    #: The most context-aware query retrieval ran on. Differs from the message for a
-    #: follow-up, and the evaluation reports it so a bad answer can be traced to a bad
-    #: rewrite.
     query: str = ""
-    #: Every query retrieval ran on, the raw message always among them.
     queries: list[str] = field(default_factory=list)
 
 
@@ -200,28 +151,15 @@ class ResponsiveAgent(Agent):
         self.index = index
         self.classifier = classifier or IntentClassifier()
         self.responder = responder or TemplateResponder()
-        # Concatenation by default: it needs no key, so multi-turn works on a fresh
-        # clone, and it is the baseline the LLM rewriter is measured against.
         self.rewriter = rewriter or get_rewriter("concat")
-        #: Turns of thread the agent may look back over. Derived in docs/multi-turn.md.
         self.context_window = context_window
-        #: Recogniser for voice notes. `None` means the deployment has no speech backend,
-        #: and audio is escalated rather than guessed at -- the same answer the agent gives
-        #: when a model is present but cannot make the clip out.
         self.transcriber = transcriber
         self.clock = clock
-        #: Consecutive messages we failed to understand, per customer.
         self._unclear: dict[str, int] = {}
-        #: Words the corpus and the cue phrases use, for deciding whether an
-        #: unclassifiable message is a follow-up or nonsense. Built once.
-        # `getattr`: a test double standing in for the index is a legitimate thing to
-        # hand this agent, and the vocabulary is an aid to intent inheritance, not a
-        # requirement for answering.
         self.vocabulary = build_vocabulary(
             [chunk.text for chunk in getattr(index, "chunks", [])], self.classifier
         )
 
-    # ----------------------------------------------------------------- answering
     def answer(
         self,
         message: str,
@@ -253,9 +191,6 @@ class ResponsiveAgent(Agent):
                 query=message,
             )
 
-        # Reset only when we actually understood the message. Resetting unconditionally
-        # would clear the counter that an unclear message had just incremented, and the
-        # "three unclear messages in a row" rule could never fire.
         if classification.is_confident:
             self._unclear[customer_id] = 0
 
@@ -270,10 +205,6 @@ class ResponsiveAgent(Agent):
                 query=message,
             )
 
-        # Retrieval runs on every query the strategy offers -- always including the raw
-        # message -- and keeps the best passages across all of them. Replacing the
-        # message with a context-laden query measurably lost passages the message alone
-        # would have found; adding a query cannot.
         queries = self.rewriter.queries(message, history)
         passages = self._retrieve(queries)
         answer = self._respond(message, classification.intent, passages, history, max_words)
@@ -282,7 +213,6 @@ class ResponsiveAgent(Agent):
             answer=answer,
             classification=classification,
             passages=passages,
-            # Nothing relevant retrieved means a human, not a guess.
             escalated=not answer.grounded,
             escalation_reason="no_grounding" if not answer.grounded else None,
             latency_ms=(self.clock() - started) * 1000,
@@ -298,11 +228,6 @@ class ResponsiveAgent(Agent):
         history: Conversation | None,
         max_words: int | None,
     ) -> Answer:
-        """The responder's answer, timed and labelled with who wrote it.
-
-        `responder` on the measurement is what the answer says wrote it, so an LLM answer
-        replaced by the template is counted as `llm:fallback`, never as the model's.
-        """
         about = describe_responder(self.responder)
         with (
             span("responder", responder=self.responder.name, intent=intent.value, **about) as cur,
@@ -330,19 +255,8 @@ class ResponsiveAgent(Agent):
         return passages
 
     def _merge(self, queries: list[str]) -> list[Retrieved]:
-        """Best passages across every query, interleaved by rank rather than by score.
-
-        Sorting the union by score looks obvious and is wrong. A longer query produces
-        systematically higher cosines against long passages, so the contextual query wins
-        every comparison and crowds out the hits the customer's own words found -- which
-        is the failure the multi-query design was meant to remove, reintroduced one layer
-        down. Measured: merging by score still lost `e a entrada?`, a follow-up the bare
-        message retrieves correctly.
-
-        Interleaving by rank compares each query only against itself. Every query's best
-        passage is taken before any query's second, so the message's top hit is always
-        present no matter how the context scored.
-        """
+        # Interleave by rank, not score: longer queries score higher cosines and would
+        # crowd out the bare message's hits.
         ranked = [
             [hit for hit in self.index.search(query, top_k=TOP_K) if hit.score >= MIN_RELEVANCE]
             for query in queries
@@ -366,13 +280,7 @@ class ResponsiveAgent(Agent):
                 return "unclear_repeatedly"
         return None
 
-    # ------------------------------------------------------------------ hearing
     def _hear(self, event: Event) -> Transcription:
-        """Transcribe the clip an `audio_received` event points at.
-
-        Raises rather than returning an empty transcript: the agent's answer to audio it
-        cannot read is a person, and that decision belongs in one place.
-        """
         if self.transcriber is None:
             raise TranscriptionError("no transcriber is configured; audio cannot be answered")
         path = event.payload.get("audio_path") or event.payload.get("audio")
@@ -380,7 +288,6 @@ class ResponsiveAgent(Agent):
             raise TranscriptionError("audio_received carried no audio_path")
         return self.transcriber.transcribe_path(str(path))
 
-    # -------------------------------------------------------------------- agent
     def handle(self, event: Event) -> list[Event]:
         heard: Transcription | None = None
         if event.type is EventType.AUDIO_RECEIVED:
@@ -395,8 +302,6 @@ class ResponsiveAgent(Agent):
                     )
                 ]
             if not heard.usable:
-                # A low-confidence transcript is worse than none: it reads like a message
-                # and routes like one, and nothing downstream knows it was a guess.
                 return [
                     event.caused(
                         EventType.ESCALATED_TO_HUMAN,
@@ -413,16 +318,12 @@ class ResponsiveAgent(Agent):
         if not message:
             return [event.caused(EventType.ESCALATED_TO_HUMAN, reason="empty_message")]
 
-        # A figure heard in audio is read back before the answer. The read-back is the
-        # customer's own words and cannot be shortened, so on a channel with a word budget
-        # it is paid for out of the answer's share, not added on top of it.
+        # The read-back comes out of the word budget, not on top of it.
         confirm = heard is not None and needs_confirmation(message)
         read_back = CONFIRM_PREFIX.format(transcript=heard.text) if confirm else ""
         budget = event.payload.get("reply_max_words")
         max_words = max(0, int(budget) - spoken_words(read_back)) if budget else None
 
-        # The channel puts the thread on the event; a channel that does not have one
-        # (or does not keep it) simply omits it and the agent answers single-turn.
         history = event.payload.get("history")
         reply = self.answer(
             message,
@@ -432,8 +333,6 @@ class ResponsiveAgent(Agent):
         )
 
         if reply.classification.intent is Intent.OPT_OUT:
-            # What was heard travels with it, as it does on an escalation: an opt-out
-            # spoken on a call is a record the operation must be able to show.
             return [
                 event.caused(
                     EventType.OPT_OUT_REQUESTED,
@@ -443,8 +342,6 @@ class ResponsiveAgent(Agent):
             ]
 
         if reply.escalated:
-            # The transcript travels with the escalation: the person picking it up needs
-            # to see what the system thought it heard, not just that it gave up.
             return [
                 event.caused(
                     EventType.ESCALATED_TO_HUMAN,
@@ -474,12 +371,6 @@ class ResponsiveAgent(Agent):
                 intent=reply.classification.intent.value,
                 confidence=reply.classification.confidence,
                 citations=reply.answer.citations,
-                # The passages themselves, not only the documents they came from: a
-                # channel that keeps a retrieval record has to write the chunk and the
-                # version that were read, and nothing downstream can reconstruct those
-                # from a citation. The responder's name travels for the same reason the
-                # answer carries it -- a templated fallback must not be reported as the
-                # model's work.
                 passages=reply.passages,
                 responder=reply.answer.responder,
                 latency_ms=round(reply.latency_ms, 2),
@@ -489,12 +380,7 @@ class ResponsiveAgent(Agent):
 
 
 def get_responder(name: str = "template") -> Responder:
-    """Pick a responder by name.
-
-    The LLM import is deferred: `collection.llm.responder` imports `Responder` from this
-    module, and naming it at the top would close the cycle. Deferring it also keeps the
-    optional SDK out of the import path for anyone running the template arm.
-    """
+    # Deferred import: collection.llm.responder imports this module.
     if name == "template":
         return TemplateResponder()
     if name == "llm":

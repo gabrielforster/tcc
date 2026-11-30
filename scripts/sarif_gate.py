@@ -44,8 +44,7 @@ def main(tool: str, path: str) -> int:
             )
             levels[level] += 1
             if level == BLOCKING:
-                # The rule's one-line title where there is one: Trivy's per-result message
-                # opens with the file name, which the location already gives.
+                # Trivy's per-result message repeats the file name.
                 title = rule.get("shortDescription", {}).get("text") or result.get(
                     "message", {}
                 ).get("text", "")

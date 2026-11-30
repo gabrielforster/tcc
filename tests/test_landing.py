@@ -1,11 +1,3 @@
-"""The public entry point: landing page, disclaimer gate, demo pages and contact queue.
-
-The landing page is what the poster's QR code opens, so these tests hold it to the
-promises the project makes in public: the banner is on every page, no demo is reachable
-before the disclaimer is acknowledged, old links still land somewhere, and the queue page
-ranks with the API's own function and says so plainly when there is no model to rank with.
-"""
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -24,8 +16,6 @@ FEATURES = ["amount", "hist_late_rate"]
 
 
 class _ByLateRate(ClassifierMixin, BaseEstimator):
-    """Pays less often the later the customer has been before: predictable and monotone."""
-
     def fit(self, x, y=None):
         self.classes_ = np.array([0, 1])
         return self
@@ -64,13 +54,11 @@ def acknowledged(client):
     return client
 
 
-# ------------------------------------------------------------------ landing and gate
 def test_the_landing_page_shows_the_disclaimer_and_hides_the_demos(client):
     page = client.get("/")
     assert page.status_code == 200
     assert BANNER_TEXT in page.text
     assert 'action="/aviso"' in page.text
-    # Absent, not hidden: the picker is not in the page until the notice is read.
     for path in ("/app/chat", "/app/call", "/app/fila"):
         assert f'href="{path}"' not in page.text
     assert "no-store" in page.headers["cache-control"]
@@ -80,7 +68,6 @@ def test_the_disclaimer_states_what_a_visitor_must_know(client):
     text = client.get("/").text
     assert "Católica de Santa Catarina" in text and "Portfólio" in text
     assert "sintéticos" in text
-    # The retention window comes from the setting, not from a sentence that can go stale.
     assert f"até\n          {settings.transcript_retention_days} dias" in text
     assert "gravada e transcrita" in text
 
@@ -156,7 +143,6 @@ def test_the_api_paths_are_unchanged(client):
     assert client.post("/chat/sessions", json={"token": None}).status_code in (200, 201)
 
 
-# ------------------------------------------------------------------ contact queue
 def test_the_queue_ranks_the_open_book_with_the_scoring_function(client):
     body = client.get("/queue").json()
     assert body["model"] == "late_rate_stub" and body["threshold"] == 0.6
@@ -166,13 +152,11 @@ def test_the_queue_ranks_the_open_book_with_the_scoring_function(client):
     probabilities = [e["probability"] for e in entries]
     assert probabilities == sorted(probabilities, reverse=True)
     assert all(e["decision"] == (e["probability"] >= 0.6) for e in entries)
-    # The open book of the propensity task: due, still open, inside the 30-day window.
     assert all(1 <= e["days_late"] <= 30 for e in entries)
     assert all(e["invoice_id"].startswith("inv_") for e in entries), "pseudonyms, not raw ids"
 
 
 def test_the_queue_agrees_with_post_score_on_the_same_receivables(client):
-    """One ranking function behind both, so the page cannot drift from the API."""
     queue = client.get("/queue").json()
     _, features = queue_module.demo_book(pd.Timestamp(queue["as_of"]).date())
     rows = features[["invoice_id", *FEATURES]].to_dict(orient="records")
@@ -198,7 +182,6 @@ def test_the_queue_says_when_the_models_are_unreachable(index):
 
 
 def test_the_queue_page_handles_every_state(acknowledged):
-    """The page renders the queue, and has a message for each way it can be missing."""
     page = acknowledged.get("/app/fila").text
     assert 'fetch("/queue"' in page
     assert "Carregando a fila" in page
@@ -208,16 +191,13 @@ def test_the_queue_page_handles_every_state(acknowledged):
 
 
 class _ByLateRateNamed(_ByLateRate):
-    """Reads its column by name, like a trained pipeline that drops the id columns."""
-
     def predict_proba(self, x):
         positive = 1.0 - np.clip(x["hist_late_rate"].to_numpy(dtype=float), 0.0, 1.0)
         return np.column_stack([1 - positive, positive])
 
 
 def test_the_queue_ranks_a_bundle_that_lists_the_ids_among_its_features(index):
-    """Trained bundles carry `invoice_id`/`customer_id` in `features`; asking for them twice
-    used to build a frame with duplicate columns and answer 500."""
+    """Trained bundles list the ids in `features`; this used to build duplicate columns and 500."""
     bundle = {
         **_bundle(),
         "pipeline": _ByLateRateNamed().fit(None),

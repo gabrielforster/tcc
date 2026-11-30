@@ -1,14 +1,4 @@
-"""Loading the knowledge base the responsive agent answers from.
-
-Formats the schedule names: PDF, DOCX, CSV, TXT (and Markdown, which is what the sample
-corpus uses). PDF and DOCX need optional libraries; rather than adding two heavy
-dependencies for a corpus that is mostly text, they are imported lazily and the loader
-explains what to install if the file type actually appears.
-
-A CSV becomes one document per row, because the tables in this domain -- instalment
-options, fee schedules -- are looked up row-wise. Keeping the header in each row's text is
-what makes a row retrievable on its own.
-"""
+"""Knowledge base loading; a CSV becomes one document per row, header kept in each."""
 
 import csv
 from dataclasses import dataclass, field
@@ -25,8 +15,6 @@ class Document:
     text: str
     source: str
     metadata: dict[str, Any] = field(default_factory=dict)
-    #: The file this came from, when one file yields several documents (CSV rows).
-    #: Retrieval reports this level, because a customer is cited a document, not a row.
     parent_id: str | None = None
 
     @property
@@ -34,20 +22,16 @@ class Document:
         return self.parent_id or self.document_id
 
 
-#: The documents a customer must never be quoted from: the discount ceilings and authority
-#: limits, and the operators' negotiation script. Seeding publishes them `INTERNAL`, which
-#: the pgvector retriever filters on; an in-memory index has no audience, so a serving path
-#: that builds one loads `load_customer_facing` instead of `load_directory`.
+# Never shown to customers. The in-memory index has no audience filter, so serving
+# paths that build one must use `load_customer_facing`.
 INTERNAL_DOCUMENTS = frozenset({"limites-de-alcada.md", "script-de-negociacao.md"})
 
 
 def load_customer_facing(directory: Path | str) -> list[Document]:
-    """What a customer may be shown: every document but the internal ones."""
     return [d for d in load_directory(directory) if d.root_id not in INTERNAL_DOCUMENTS]
 
 
 def load_directory(directory: Path | str) -> list[Document]:
-    """Every supported file under a directory, sorted for reproducible ordering."""
     directory = Path(directory)
     if not directory.exists():
         raise FileNotFoundError(f"Knowledge base directory not found: {directory}")
@@ -82,7 +66,6 @@ def load_file(path: Path, root: Path | None = None) -> list[Document]:
 
 
 def _load_csv(path: Path, identifier: str, metadata: dict) -> list[Document]:
-    """One document per row, each carrying its column names so it reads standalone."""
     documents = []
     with path.open(encoding="utf-8", newline="") as handle:
         for index, row in enumerate(csv.DictReader(handle), start=1):

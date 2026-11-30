@@ -1,11 +1,3 @@
-"""Responsive agent: intent classification, escalation and grounded answering.
-
-The property that matters most here is that the agent **escalates rather than guesses**.
-A collection system that answers a disputed debt confidently, or invents an instalment
-plan, does more damage than one that hands over to a person — so the escalation paths get
-more tests than the happy path.
-"""
-
 import json
 
 import pytest
@@ -44,7 +36,6 @@ def message_event(text: str, customer: str = "cus_1") -> Event:
     return Event(type=EventType.MESSAGE_RECEIVED, customer_id=customer, payload={"text": text})
 
 
-# --------------------------------------------------------------------- intents
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
@@ -65,8 +56,6 @@ def test_an_empty_message_is_unknown_rather_than_guessed(classifier):
 
 
 def test_a_greeting_is_small_talk_not_a_negotiation(classifier):
-    """Without a small-talk intent, "bom dia, tudo bem?" matched the negotiation cue
-    "nao tenho como pagar tudo agora" on the shared word."""
     assert classifier.classify("bom dia, tudo bem com voce?").intent is Intent.SMALL_TALK
     assert classifier.classify("obrigado!").intent is Intent.SMALL_TALK
 
@@ -77,24 +66,20 @@ def test_nonsense_gets_no_confident_intent(classifier):
 
 
 def test_confidence_is_a_margin_between_the_top_two_intents(classifier):
-    """It must not be read as a probability, so it is tested as a margin."""
     result = classifier.classify("consigo parcelar em 6 vezes?")
     ranked = sorted(result.scores.values(), reverse=True)
     assert result.confidence == pytest.approx(ranked[0] - ranked[1], abs=1e-3)
 
 
 def test_the_lexical_baseline_is_measured_not_asserted():
-    """Records the baseline the LLM classifier will be compared against."""
     data = json.loads((settings.dir_knowledge / "messages.json").read_text(encoding="utf-8"))
     labelled = [(item["text"], Intent(item["intent"])) for item in data]
     result = evaluate_intents(IntentClassifier(), labelled)
     assert result["n"] >= 20
-    # Measured at 0.913 when written; the floor guards against a regression, and the
-    # number itself belongs in the paper as the baseline, not as a good result.
+    # Measured 0.913 when written; the floor only guards against regression.
     assert result["accuracy"] >= 0.85
 
 
-# ------------------------------------------------------------------ escalation
 def test_a_disputed_debt_always_goes_to_a_human(agent):
     reply = agent.answer("eu nunca contratei esse servico")
     assert reply.escalated
@@ -103,18 +88,12 @@ def test_a_disputed_debt_always_goes_to_a_human(agent):
 
 
 def test_a_dispute_escalates_before_any_answer_is_composed(agent):
-    """The damage from a confident wrong answer is worst exactly here."""
     reply = agent.answer("esse valor ta errado")
     assert reply.passages == []
 
 
 class _AlwaysRetrieves:
-    """Index that always returns something relevant.
-
-    Isolates the unclear-message counter: with the real index an unclear message usually
-    retrieves nothing and escalates on `no_grounding` first, which would hide whether the
-    counter works at all.
-    """
+    """Always retrieves, so `no_grounding` cannot escalate before the unclear counter does."""
 
     def __init__(self, index):
         self._hit = index.search("politica de cobranca", top_k=1)
@@ -161,7 +140,6 @@ def test_an_answer_with_no_grounding_escalates_rather_than_guessing(index):
     assert not reply.answer.grounded
 
 
-# ------------------------------------------------------------------- answering
 def test_an_answer_cites_the_documents_it_came_from(agent):
     reply = agent.answer("quero a segunda via do boleto")
     assert reply.answer.citations
@@ -170,7 +148,6 @@ def test_an_answer_cites_the_documents_it_came_from(agent):
 
 
 def test_the_template_responder_only_repeats_retrieved_text(index):
-    """It cannot hallucinate, because it does not generate."""
     responder = TemplateResponder()
     passages = index.search("parcelamento", top_k=2)
     answer = responder.respond("posso parcelar?", Intent.NEGOTIATION, passages)
@@ -179,7 +156,6 @@ def test_the_template_responder_only_repeats_retrieved_text(index):
 
 
 def test_the_responder_is_replaceable_without_touching_retrieval(index):
-    """The seam an LLM drops into: retrieval identical, generation swapped."""
 
     class ShoutingResponder(Responder):
         name = "shouting"
@@ -190,17 +166,15 @@ def test_the_responder_is_replaceable_without_touching_retrieval(index):
     agent = ResponsiveAgent(index=index, responder=ShoutingResponder())
     reply = agent.answer("quero a segunda via")
     assert reply.answer.text == "RESPOSTA"
-    assert reply.passages  # retrieval still ran
+    assert reply.passages
 
 
 def test_latency_is_measured_on_every_reply(agent):
     reply = agent.answer("quero a segunda via do boleto")
     assert reply.latency_ms > 0
-    # The 5s target applies to the full LLM path; the lexical baseline is far under it.
     assert reply.latency_ms < 5000
 
 
-# ----------------------------------------------------------------- as an agent
 def test_a_message_produces_a_reply_event_carrying_its_citations(agent):
     produced = agent.handle(message_event("quero a segunda via do boleto"))[0]
     assert produced.type is EventType.REPLY_SENT
@@ -232,7 +206,6 @@ def test_the_agent_only_claims_the_inbound_event_types(agent):
 
 
 def test_an_opt_out_through_the_orchestrator_stops_later_outbound_contact(index):
-    """End to end: the customer asks to stop, and the campaign for them is suppressed."""
     from collection.agents.orchestrator import Orchestrator
     from collection.agents.proactive import ProactiveAgent
 

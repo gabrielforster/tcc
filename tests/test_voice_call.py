@@ -1,15 +1,3 @@
-"""The voice call: the notice nobody can skip, the two records, and the ways a call ends.
-
-No LiveKit, no Whisper, no voice model: the channel is transport-free, so these tests drive
-it with WAV files and the scripted recogniser, the way the chat tests drive the chat. The
-transport (`livekit_call.py`) is a thin loop around what is tested here, and what it adds
--- WebRTC, a microphone -- is not something a unit test can honestly stand in for.
-
-The tests that route a clip need ffprobe, because the call reuses the chat's voice-note
-path and that path refuses a clip it cannot measure. They skip where it is absent, as the
-chat's audio tests do; CI installs it.
-"""
-
 import math
 import struct
 from pathlib import Path
@@ -86,7 +74,6 @@ def listening(channel):
     return call
 
 
-# -------------------------------------------------------------------- contract
 def test_the_voice_channel_satisfies_the_contract(channel):
     assert isinstance(channel, Channel)
     assert channel.name == "voice"
@@ -94,7 +81,6 @@ def test_the_voice_channel_satisfies_the_contract(channel):
     assert not channel.capabilities.accepts_text
 
 
-# ---------------------------------------------------------------- the opening
 def test_the_recording_notice_is_the_first_thing_said(channel):
     call = channel.start()
     assert call.opening[0] == RECORDING_NOTICE
@@ -106,7 +92,6 @@ def test_speech_during_the_notice_is_not_heard(channel, tmp_path):
     call = channel.start()
     assert call.state is CallState.OPENING
     assert channel.hear(call.call_id, clip(tmp_path, "segunda_via")) is None
-    # Nothing was routed, nothing was kept: the customer had not been told yet.
     assert channel.transcriber.inner.calls == []
     assert call.clips == []
     assert [e.kind for e in call.events][-1] == "speech_during_notice_ignored"
@@ -134,7 +119,6 @@ def test_a_held_message_is_dropped_for_a_customer_who_opted_out(channel):
     assert channel.start(issue_token("cus_8")).opening == [RECORDING_NOTICE, GREETING]
 
 
-# -------------------------------------------------------------------- turns
 @needs_ffmpeg
 def test_a_turn_is_answered_through_the_agent(channel, tmp_path, monkeypatch):
     from collection.agents.orchestrator import Orchestrator
@@ -155,7 +139,6 @@ def test_a_turn_is_answered_through_the_agent(channel, tmp_path, monkeypatch):
     assert turn.say
     assert turn.timing.endpointing_ms == 700
     assert turn.timing.stt_ms is not None
-    # The turn went through an orchestrator, as audio, carrying the call's own label.
     assert [e.type.value for e in submitted] == ["audio_received"]
     assert submitted[0].payload["channel"] == "voice"
 
@@ -186,7 +169,6 @@ def test_an_opt_out_ends_the_call_and_sticks(channel, tmp_path):
     assert turn.ends_call and turn.end_reason == "opt_out"
     assert turn.intent == "opt_out"
     assert call.customer_id in channel.opted_out
-    # The record says what the customer said, not that they sent some audio.
     transcript = channel.record(call.call_id)["transcript"]
     said = [turn["text"] for turn in transcript if turn["role"] == "customer"]
     assert said == [TRANSCRIPTS["parar"]]
@@ -195,7 +177,6 @@ def test_an_opt_out_ends_the_call_and_sticks(channel, tmp_path):
 @needs_ffmpeg
 def test_unintelligible_audio_is_handed_to_a_person(channel, tmp_path):
     call = listening(channel)
-    # The scripted recogniser has no transcript for this clip: recognition failed.
     turn = channel.hear(call.call_id, clip(tmp_path, "ruido"))
     assert turn.ends_call and turn.end_reason == "handover"
     assert turn.escalation_reason == "audio_unintelligible"
@@ -210,7 +191,6 @@ def test_a_click_is_not_a_turn(channel, tmp_path):
     assert [e.kind for e in call.events][-1] == "utterance_rejected"
 
 
-# ------------------------------------------------------------------ silence
 def test_a_quiet_line_is_asked_once_then_hung_up(channel):
     call = listening(channel)
     prompts = [channel.silence(call.call_id) for _ in range(MAX_SILENCE_PROMPTS)]
@@ -240,7 +220,6 @@ def test_hanging_up_is_recorded_and_not_an_error(channel):
     assert [e["kind"] for e in record["events"]].count("call_ended") == 1
 
 
-# ------------------------------------------------------------------ records
 @needs_ffmpeg
 def test_the_call_record_is_complete(channel, tmp_path):
     call = listening(channel)
@@ -280,7 +259,6 @@ def test_erasing_a_customers_audio_keeps_the_transcript(channel, tmp_path):
     assert record["events"][-1]["kind"] == "audio_erased"
 
 
-# ---------------------------------------------------------------- endpointing
 def test_silence_is_quieter_than_the_threshold_and_speech_is_not():
     assert frame_dbfs(silence(0.02)) < -90
     assert frame_dbfs(tone(0.02)) > -20
@@ -321,7 +299,6 @@ def test_idle_time_counts_only_silence_without_speech():
     assert endpointer.idle_ms == 0
 
 
-# --------------------------------------------------------------- synthesis
 def test_the_tone_synthesizer_speaks_sentence_by_sentence():
     synthesizer = ToneSynthesizer()
     chunks, first_ms = first_audio(synthesizer, "Primeira frase. Segunda frase.")
@@ -335,7 +312,6 @@ def test_resampling_keeps_the_duration():
     assert len(out) // 2 == 48_000
 
 
-# ---------------------------------------------------------------- the benchmark
 def test_trailing_silence_is_measured_from_the_last_voiced_frame():
     from collection.channels.call_bench import trailing_silence_s
 
@@ -362,7 +338,6 @@ def test_the_pipeline_benchmark_times_every_stage(index, tmp_path):
     assert row.endpointing_ms == 700
     assert row.intent == "second_copy" and row.wer == 0
     assert row.reply_s and row.reply_s > 0
-    # The call asked for a spoken reply, so it came back inside the budget.
     assert row.reply_words is not None and row.reply_words <= REPLY_MAX_WORDS
     rate = corpus_speaking_rate(ToneSynthesizer(), index)
     assert rate.sentences > 20 and 0 < rate.slowest <= rate.pooled
@@ -372,7 +347,6 @@ def test_the_pipeline_benchmark_times_every_stage(index, tmp_path):
     assert "Agent voice on the corpus" in report
 
 
-# ------------------------------------------------------------------ the page
 def test_the_call_page_starts_a_call_in_a_fresh_room(channel, monkeypatch):
     pytest.importorskip("livekit.api")
     from fastapi.testclient import TestClient
@@ -418,7 +392,6 @@ def call_client(channel, monkeypatch):
 def test_the_call_page_sends_a_visitor_who_skipped_the_disclaimer_to_it(call_client):
     response = call_client.get("/app/call", follow_redirects=False)
     assert response.status_code == 303
-    # Relative, so in production Caddy routes it back to the API's landing page.
     assert response.headers["location"] == "/?next=/app/call"
 
 
@@ -426,7 +399,6 @@ def test_the_call_page_carries_the_banner_and_a_pinned_sdk(call_client):
     call_client.cookies.set(ACK_COOKIE, "1")
     page = call_client.get("/app/call").text
     assert BANNER_TEXT in page
-    # An exact version with its hash: `@2` would let a new release change the page.
     assert "livekit-client@2.23.0/" in page and 'integrity="sha384-' in page
     assert "Sua rede bloqueia a chamada de voz. Troque de rede (ex.: 4G) e tente novamente" in page
 
@@ -445,7 +417,6 @@ def test_the_network_check_gets_a_token_and_starts_no_agent(call_client, monkeyp
     monkeypatch.setattr(settings, "turn_domain", "")
     body = call_client.post("/call/check").json()
     assert body["token"] and body["url"].startswith("ws")
-    # No TURN in local dev: the page must know not to try it, not fail trying.
     assert body["turn"] is False
     monkeypatch.setattr(settings, "turn_domain", "turn.example.test")
     assert call_client.post("/call/check").json()["turn"] is True
@@ -457,7 +428,6 @@ def test_the_network_check_outcome_is_logged_under_a_stable_name(call_client, ca
         response = call_client.post("/call/check/result", json={"outcome": "blocked"})
     assert response.status_code == 204
     assert "call_network_check outcome=blocked" in caplog.text
-    # Anything else is refused, so the log line stays a closed set a dashboard can count.
     assert call_client.post("/call/check/result", json={"outcome": "x"}).status_code == 422
 
 

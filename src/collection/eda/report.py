@@ -1,16 +1,4 @@
-"""Exploratory data analysis.
-
-Writes `docs/eda-<source>.md` with charts under `docs/eda/<source>/`, so reports from
-different data sources sit side by side instead of overwriting each other.
-
-Two report shapes, chosen by what the ingested source actually covers:
-
-* sources with receivables (synthetic, home-credit, erp) get the standard report --
-  descriptive statistics, class imbalance, missing values and outliers, plus the delay
-  distribution, default rate by segment, seasonality and correlation heatmap;
-* sources with contacts but no receivables (bank-marketing) get a contact-strategy report
-  built around how fast repeated attempts stop paying off.
-"""
+"""Exploratory data analysis."""
 
 from pathlib import Path
 
@@ -28,7 +16,6 @@ from collection.features.build import build_features  # noqa: E402
 
 sns.set_theme(style="whitegrid", palette="deep")
 
-#: Set per run so reports from different sources do not overwrite each other.
 _SOURCE = "synthetic"
 
 
@@ -152,12 +139,7 @@ def _chart_days_since_previous(events: pd.DataFrame) -> Path:
 
 
 def _contact_strategy_report(tables: dict[str, pd.DataFrame]) -> Path:
-    """Report for sources that carry contact attempts but no receivables.
-
-    Bank Marketing is the case this exists for: the predictive tasks cannot run on it, but
-    the contact-pressure question the active module has to answer -- how quickly repeated
-    attempts stop paying off -- is exactly what it can answer, on real behavior.
-    """
+    """Report for sources that carry contact attempts but no receivables."""
     events = tables["collection_events"]
     charts = [
         _chart_response_by_attempt(events),

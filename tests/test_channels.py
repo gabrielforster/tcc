@@ -1,9 +1,3 @@
-"""The channel contract, and the rule that keeps agents ignorant of it.
-
-Channel-agnostic is only a property if something fails when it stops being true, so the
-second test reads the agents package and names every file that reaches for a channel.
-"""
-
 import ast
 from pathlib import Path
 
@@ -28,12 +22,6 @@ def _into_channels(module: str) -> bool:
 
 
 def channel_imports(path: Path, src_root: Path = SRC_DIR) -> list[str]:
-    """The channel modules a source file imports, as absolute dotted names.
-
-    Parsed rather than grepped: a substring match misses `from collection import channels`,
-    relative imports and `importlib`, and fires on comments and docstrings. Kept as a
-    function of a path so the self-test can aim it at a file known to offend.
-    """
     package = list(path.relative_to(src_root).with_suffix("").parts)[:-1]
     found: list[str] = []
     for node in ast.walk(ast.parse(path.read_text())):
@@ -48,7 +36,6 @@ def channel_imports(path: Path, src_root: Path = SRC_DIR) -> list[str]:
             if _into_channels(module):
                 found.append(module)
             else:
-                # `from collection import channels` names the module in the alias list.
                 found += [
                     f"{module}.{a.name}" for a in node.names if _into_channels(f"{module}.{a.name}")
                 ]
@@ -74,7 +61,6 @@ def test_a_channel_declares_what_it_can_carry():
 
 
 def test_no_agent_or_orchestrator_imports_a_channel():
-    """The enforceable form of channel-agnostic (spec section 5, decision 5)."""
     files = sorted(AGENTS_DIR.rglob("*.py"))
     assert files, "the scan found no agent files, so it would pass vacuously"
     offenders = {str(p.relative_to(AGENTS_DIR)): channel_imports(p) for p in files}
@@ -95,7 +81,6 @@ def test_no_agent_or_orchestrator_imports_a_channel():
     ],
 )
 def test_the_scanner_flags_every_way_of_importing_a_channel(tmp_path, source):
-    """Without this, a scanner that silently matched nothing would pass forever."""
     agent = tmp_path / "collection" / "agents" / "offender.py"
     agent.parent.mkdir(parents=True)
     agent.write_text(source + "\n")
@@ -120,7 +105,6 @@ def test_the_chat_channel_satisfies_the_contract(index):
     assert channel.capabilities.accepts_audio
 
 
-# ---------------------------------------------------------------- delivery status
 def test_status_only_moves_forward():
     log = DeliveryLog()
     rec = log.record("oi")
@@ -159,13 +143,11 @@ def test_a_customer_turn_marks_the_previous_message_answered(index):
 
 
 def test_an_escalated_thread_stops_advancing(index):
-    """Review Focus 5: handover ends the thread, so nothing becomes respondida."""
     channel = ChatChannel(retriever=index, responder=TemplateResponder())
     session, _ = channel.open()
     handover = channel.send(session.session_id, DISPUTE)
     assert handover.escalated
     assert channel.delivery.of(handover.delivery_id).status is DeliveryStatus.ENVIADA
-    # The widget stops accepting input, but a late request still reaches the channel.
     channel.send(session.session_id, "alguém aí?")
     assert channel.delivery.of(handover.delivery_id).status is DeliveryStatus.ENVIADA
 
@@ -184,12 +166,10 @@ def test_the_greeting_is_trackable(index):
     assert channel.delivery.of(session.greeting_delivery_id).status is DeliveryStatus.ENVIADA
 
 
-# ------------------------------------------------------------------- seeded threads
 SCHEDULED_TEXT = "Olá, Marina, sua parcela vence amanhã. Posso ajudar com a segunda via?"
 
 
 def contact_scheduled(customer_id: str = "c1", text: str = SCHEDULED_TEXT, **payload):
-    """The event `ProactiveAgent` emits: the text rides in `payload["message"]`."""
     return Event(
         type=EventType.CONTACT_SCHEDULED,
         customer_id=customer_id,
@@ -207,7 +187,6 @@ def test_a_scheduled_contact_is_waiting_when_the_customer_opens_the_widget(index
     assert transcript[-1]["role"] == "agent"
     assert transcript[0]["text"] != transcript[-1]["text"], "greeting comes first"
     assert channel.delivery.of(delivery_id).status is DeliveryStatus.ENVIADA
-    # Drained: a second thread does not repeat it.
     again, _ = channel.open(token=issue_token("c1"))
     assert len(channel.transcript(again.session_id)) == 1
 
@@ -238,7 +217,6 @@ def test_a_reply_to_a_seeded_message_marks_it_answered(index):
 
 
 def test_an_opted_out_customer_is_never_seeded(index):
-    """Review Focus 2. Suppression is the orchestrator's; the channel only supplies the set."""
     channel = ChatChannel(retriever=index)
     channel.opted_out.add("c1")
     assert channel.seed(contact_scheduled("c1")) is None
@@ -251,7 +229,7 @@ def test_an_opted_out_customer_is_never_seeded(index):
 def test_opting_out_after_a_seed_discards_the_waiting_message(index):
     channel = ChatChannel(retriever=index, responder=TemplateResponder())
     channel.seed(contact_scheduled("c1"))
-    other, _ = channel.open(token=issue_token("c1"))  # drains it; seed again for the real case
+    other, _ = channel.open(token=issue_token("c1"))
     channel.seed(contact_scheduled("c1"))
     channel.send(other.session_id, "parem de me mandar mensagem")
     assert "c1" in channel.opted_out
@@ -260,7 +238,6 @@ def test_opting_out_after_a_seed_discards_the_waiting_message(index):
 
 
 def test_a_seed_whose_session_expired_is_still_waiting_on_the_next_open(index, monkeypatch):
-    """Review Focus 4: the seed outlives the session, because it is not one."""
     channel = ChatChannel(retriever=index)
     first, _ = channel.open(token=issue_token("c1"))
     channel.seed(contact_scheduled())
@@ -276,7 +253,7 @@ def test_a_seed_whose_session_expired_is_still_waiting_on_the_next_open(index, m
 def test_opting_out_by_any_path_after_a_seed_stops_delivery_on_open(index):
     channel = ChatChannel(retriever=index)
     channel.seed(contact_scheduled("c1"))
-    channel.opted_out.add("c1")  # not via send(): e.g. recorded by another channel
+    channel.opted_out.add("c1")
     session, _ = channel.open(token=issue_token("c1"))
     assert len(channel.transcript(session.session_id)) == 1
 
@@ -318,11 +295,6 @@ def test_skips_are_distinguishable_and_empty_text_is_loud(index):
     assert len(channel.transcript(session.session_id)) == 1
 
 
-# ---------------------------------------------------------------- the seeding job
-# The proactive agent and the mailbox existed; nothing joined them, so the behaviour the
-# demo claims lived only in the tests above. These cover the join.
-
-
 def _seeded_job(index):
     from collection.channels.outbound import OPTED_OUT
     from collection.channels.outbound import run as seed_contacts
@@ -358,7 +330,6 @@ def test_the_job_never_seeds_an_opted_out_customer(index):
 
 
 def test_every_detected_receivable_is_accounted_for(index):
-    """No contact may fall between the outcomes: a silent drop is the failure to fear."""
     from collection.channels.outbound import overdue
 
     _, result = _seeded_job(index)

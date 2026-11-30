@@ -1,14 +1,4 @@
-"""Domain model of the collection cycle, plus the data dictionary.
-
-The four tables below are the contract between the data source (real ERP or synthetic
-generator) and everything downstream. The data dictionary required by deliverable 3 of
-the schedule is generated from here, so documentation cannot drift from the code.
-
-Per-field LGPD (Brazilian data protection law) classification:
-  identifier  -> direct personal data, dropped or pseudonymized during ingestion
-  quasi_id    -> can re-identify in combination, generalized during ingestion
-  operational -> business data, kept as is
-"""
+"""Domain model of the collection cycle, plus the data dictionary."""
 
 from dataclasses import dataclass, field
 

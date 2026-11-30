@@ -1,10 +1,4 @@
-"""A runnable end-to-end trace through the orchestrator.
-
-Exists so the architecture can be reviewed by watching it behave rather than by reading a
-diagram: it submits a realistic mix of events -- an inbound message, two overdue
-receivables, a risk signal from the predictive module, and one customer who has opted out
--- and reports what happened to each.
-"""
+"""End-to-end demo run through the orchestrator."""
 
 from dataclasses import dataclass
 from datetime import datetime
@@ -27,12 +21,9 @@ class DemoResult:
 
 
 def build() -> Orchestrator:
-    """The three agents of the architecture, still as stubs."""
-    # No longer a stub either: it classifies the message and answers from the index.
     index = VectorIndex().add_documents(load_directory(settings.dir_knowledge)).build()
     responsive = ResponsiveAgent(index=index)
-    # No longer a stub: the rules engine decides whether each contact may happen.
-    # A fixed clock inside business hours, so the demo reads the same whenever it is run.
+    # Fixed clock inside business hours, so the demo is reproducible.
     proactive = ProactiveAgent(
         clock=lambda: datetime(2026, 9, 10, 10, 30, tzinfo=ZoneInfo("America/Sao_Paulo"))
     )

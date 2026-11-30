@@ -1,16 +1,8 @@
-# Remote state for both roots (keys bootstrap/ and app/). Versioned so a bad apply or a
-# corrupted write can be rolled back to the previous state object. The lock is a sibling
-# `<key>.tflock` object the S3 backend writes itself (use_lockfile), so there is no DynamoDB
-# table to create or pay for.
-#
-# No server access logging (Trivy AVD-AWS-0089): it needs a second bucket to receive the
-# logs, and the only principals that can reach this one are the admin profile and the
-# CI roles, so the log would say nothing the IAM policies do not.
+# No access logging: only the admin profile and the CI roles can reach this bucket.
 #trivy:ignore:AVD-AWS-0089
 resource "aws_s3_bucket" "state" {
   bucket = var.state_bucket_name
 
-  # Losing this bucket orphans every resource Terraform manages; refuse to plan deleting it.
   lifecycle {
     prevent_destroy = true
   }
@@ -23,9 +15,7 @@ resource "aws_s3_bucket_versioning" "state" {
   }
 }
 
-# SSE-S3 rather than a customer-managed KMS key: the bucket is already reachable only by
-# the admin profile and the CI roles below, and a CMK would add US$1/month plus key-policy
-# upkeep without narrowing that audience (Trivy AVD-AWS-0132).
+# SSE-S3: a CMK would not narrow who can read.
 #trivy:ignore:AVD-AWS-0132
 resource "aws_s3_bucket_server_side_encryption_configuration" "state" {
   bucket = aws_s3_bucket.state.id
@@ -45,7 +35,6 @@ resource "aws_s3_bucket_public_access_block" "state" {
   restrict_public_buckets = true
 }
 
-# ACLs off: access is decided by IAM and the bucket policy alone.
 resource "aws_s3_bucket_ownership_controls" "state" {
   bucket = aws_s3_bucket.state.id
   rule {
@@ -53,7 +42,6 @@ resource "aws_s3_bucket_ownership_controls" "state" {
   }
 }
 
-# Every apply writes a new state version; old ones only matter for a recent rollback.
 resource "aws_s3_bucket_lifecycle_configuration" "state" {
   bucket = aws_s3_bucket.state.id
 
@@ -75,8 +63,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "state" {
   depends_on = [aws_s3_bucket_versioning.state]
 }
 
-# State holds secrets (SSM SecureString values land in it on refresh), so plain HTTP is
-# refused even for a caller that has the IAM permissions.
+# State holds decrypted SecureStrings.
 data "aws_iam_policy_document" "state_bucket" {
   statement {
     sid     = "DenyInsecureTransport"

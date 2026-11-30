@@ -1,25 +1,4 @@
-"""Training and evaluation for the two predictive tasks.
-
-Protocol, fixed before any result is read:
-
-1. Candidates are cross-validated on the training split with `TimeSeriesSplit`. The
-   schedule asks for k=5 cross-validation; plain k-fold would shuffle future rows into
-   past folds, so the temporal variant is used and k stays at 5.
-2. The two tunable families get a small randomised search over the same folds.
-3. Every candidate is fitted on the training split and scored on validation. The champion
-   is whichever maximises average precision there.
-4. The champion is refitted on train + validation and scored **once** on the test split.
-   Test is touched exactly once per task, at the end, and never informs a choice.
-
-The decision threshold is tuned on validation too: the operational question is which
-receivables enter the queue, so the threshold that maximises F1 on validation is carried
-to test rather than an untested 0.5.
-
-Training computes and returns; it writes nothing. Putting the model, its metrics and the
-version row somewhere is `models.store.publish`, so the protocol above can be exercised
-(and tested) with no database or bucket, and the one place that decides where a model
-lives is not tangled into the place that decides which model wins.
-"""
+"""Training and evaluation for the two predictive tasks."""
 
 import uuid
 from dataclasses import dataclass, field
@@ -117,8 +96,6 @@ class FittedTask:
     pipeline: Any
     x_test: pd.DataFrame
     y_test: np.ndarray
-    #: Whose data the model was fitted on. A model whose training set is unknown cannot be
-    #: audited or rolled back with understanding.
     tenant_id: uuid.UUID | None = None
 
 
@@ -226,9 +203,6 @@ def train(
     tenant_id: uuid.UUID | None = None,
     session: Session | None = None,
 ) -> TrainedModel:
-    """Fit the candidates and publish the champion as a new platform model version.
-
-    `session` is a platform session, for a caller that owns the transaction.
-    """
+    """Fit the candidates and publish the champion as a new platform model version."""
     fitted = fit_task(task, tables, source=source, tune=tune, tenant_id=tenant_id)
     return TrainedModel(row=publish(fitted, session=session), fitted=fitted)

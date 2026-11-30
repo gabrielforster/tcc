@@ -1,9 +1,3 @@
-"""Public dataset sources, exercised against small fixtures rather than the network.
-
-The fixtures reproduce the real files' columns and separators exactly, so a schema change
-upstream surfaces here as a failure instead of at extraction time.
-"""
-
 import pandas as pd
 import pytest
 
@@ -58,7 +52,6 @@ def home_credit_dir(tmp_path, monkeypatch):
             "SK_ID_CURR": [1, 1, 2, 2],
             "NUM_INSTALMENT_NUMBER": [1, 2, 1, 2],
             "DAYS_INSTALMENT": [-500.0, -470.0, -300.0, -270.0],
-            # The last installment was never paid: no entry date, no amount.
             "DAYS_ENTRY_PAYMENT": [-505.0, -400.0, -299.0, None],
             "AMT_INSTALMENT": [1000.0, 1000.0, 500.0, 500.0],
             "AMT_PAYMENT": [1000.0, 1000.0, 500.0, None],
@@ -70,7 +63,6 @@ def home_credit_dir(tmp_path, monkeypatch):
     return directory
 
 
-# --------------------------------------------------------------------- bank marketing
 def test_bank_marketing_maps_onto_customers_and_events(bank_csv):
     dataset = BankMarketingSource(path=bank_csv).extract()
     assert dataset.validate() == []
@@ -83,7 +75,6 @@ def test_bank_marketing_translates_channels_and_outcomes(bank_csv):
     events = BankMarketingSource(path=bank_csv).extract().events
     assert set(events["channel"]) <= {"phone", "whatsapp"}
     assert set(events["outcome"]) <= {"no_answer", "promised_to_pay"}
-    # Row 2 subscribed, row 1 did not.
     assert events["outcome"].tolist()[:2] == ["no_answer", "promised_to_pay"]
 
 
@@ -118,7 +109,6 @@ def test_reconstructed_days_match_the_recorded_weekday():
     assert [d.weekday() for d in _reconstruct_dates(months, weekdays)] == [0, 2, 4]
 
 
-# ------------------------------------------------------------------------ home credit
 def test_home_credit_maps_installments_onto_receivables(home_credit_dir):
     dataset = HomeCreditSource(n_customers=None).extract()
     assert dataset.validate() == []
@@ -129,7 +119,6 @@ def test_home_credit_maps_installments_onto_receivables(home_credit_dir):
 
 def test_home_credit_derives_lateness_from_scheduled_versus_actual_payment(home_credit_dir):
     invoices = HomeCreditSource(n_customers=None).extract().invoices.set_index("invoice_id")
-    # Paid 5 days early, then 70 days late, then 1 day early, then never paid.
     assert invoices.loc["10-1", "days_late"] == 0
     assert invoices.loc["10-1", "status"] == "paid"
     assert invoices.loc["10-2", "days_late"] == 70
@@ -154,9 +143,7 @@ def test_home_credit_explains_how_to_obtain_the_files_when_they_are_missing(tmp_
     assert "kaggle" in message.lower()
 
 
-# ------------------------------------------------------------------------------ shared
 def test_a_source_declaring_fewer_tables_still_matches_the_schema(bank_csv):
-    """Tables a source does not cover must exist with the right columns, just empty."""
     dataset = BankMarketingSource(path=bank_csv).extract()
     from collection.domain.schema import TABLES_BY_NAME
 

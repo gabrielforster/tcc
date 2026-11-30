@@ -19,8 +19,7 @@
       .try { padding-left: 1.1em; }
       .try li { margin: 0.35em 0; }
       .start { margin: 18px 0 8px; }
-      /* A deliberately aggressive global rule: the widget renders in a shadow root, so
-         this cannot reach it. If the launcher turns pink, the isolation is broken. */
+      /* Shadow-DOM isolation canary: if the launcher turns pink, isolation is broken. */
       button { background: hotpink !important; border: 4px dashed red !important; }
     </style>
   </head>

@@ -1,15 +1,4 @@
-"""The public entry point: the landing page, its disclaimer gate, and the demo pages.
-
-`/` is what the poster's QR code opens. It says what the project is, asks the visitor to
-acknowledge a disclaimer, and only then offers the three demos under `/app/`. Every
-`/app/...` page refuses a visitor who has not acknowledged it and sends them to `/`, so a
-link shared past the landing page still passes through the disclaimer. How the
-acknowledgement is remembered, and why it is a cookie, is in `pages.py`.
-
-The call page belongs to the call server. In production Caddy routes `/app/call` there
-before it can reach this app; the route below only exists for local runs, where the two
-servers listen on different ports.
-"""
+"""Landing page, disclaimer acknowledgement and the gated demo pages."""
 
 from urllib.parse import parse_qs
 
@@ -36,13 +25,11 @@ def create_landing_router(chat_enabled: bool) -> APIRouter:
             html = pages.keep_section(html, keep="picker", drop="gate")
         else:
             html = pages.keep_section(html, keep="gate", drop="picker")
-        # The same URL serves two different pages depending on a cookie; a cache that
-        # kept the picker version would hand it to someone who has not read the notice.
+        # Body depends on the cookie; never cache the picker for an unacknowledged visitor.
         return HTMLResponse(html, headers={"Cache-Control": "no-store", "Vary": "Cookie"})
 
     @router.post("/aviso")
     async def acknowledge(request: Request) -> RedirectResponse:
-        """The disclaimer's button. A plain form post, so it works with scripts off."""
         form = parse_qs((await request.body()).decode("utf-8", "replace"))
         target = pages.safe_next((form.get("next") or [None])[0]) or "/#demos"
         response = RedirectResponse(target, status_code=303)
@@ -57,12 +44,7 @@ def create_landing_router(chat_enabled: bool) -> APIRouter:
                 return redirect
             html = pages.render("demo.html")
             if settings.chat_seed_demo:
-                # A seeded message is addressed to a customer, and this page is otherwise
-                # anonymous -- an anonymous session gets a random id and so an empty
-                # mailbox. In demo mode the page is therefore served carrying a token for
-                # the fixture customer whose contact was seeded at startup. The rule still
-                # holds: the token is minted on the server, and the browser cannot mint
-                # one itself.
+                # Anonymous sessions have empty mailboxes; serve the seeded customer's token.
                 html = html.replace(
                     'data-api=""',
                     f'data-api="" data-token="{issue_token(SEED_DEMO_CUSTOMER)}"',
@@ -78,7 +60,7 @@ def create_landing_router(chat_enabled: bool) -> APIRouter:
 
     @router.get("/app/call")
     def call_page() -> RedirectResponse:
-        # Local runs only: see the module docstring.
+        # Local only; in production Caddy routes /app/call to the call server.
         return RedirectResponse(f"{settings.call_public_url}/app/call", status_code=307)
 
     return router

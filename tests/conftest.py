@@ -1,15 +1,11 @@
 import os
 
-# Cap every thread pool before numpy, torch or the boosters load: each one otherwise
-# starts a thread per core, and two suites running side by side saturate the machine.
-# Raise it per run with COLLECTION_TEST_THREADS.
+# Cap thread pools before numpy/torch load; two parallel suites otherwise saturate the machine.
 _THREADS = os.environ.get("COLLECTION_TEST_THREADS", "2")
 for _var in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
     os.environ.setdefault(_var, _THREADS)
 os.environ.setdefault("N_JOBS", _THREADS)
-# Never export: a developer whose .env names a collector for `uv run` would otherwise ship
-# the suite's spans to it. The environment beats .env. tests/test_telemetry.py turns
-# telemetry on itself, with in-memory exporters.
+# Never export test spans to a collector named in a developer's .env.
 os.environ["OTEL_EXPORTER_OTLP_ENDPOINT"] = ""
 
 import fcntl  # noqa: E402
@@ -33,11 +29,7 @@ from collection.db.migrations import alembic_config  # noqa: E402
 from collection.rag.documents import load_directory  # noqa: E402
 from collection.rag.index import VectorIndex  # noqa: E402
 
-#: One suite at a time per machine, across every checkout and worktree. Each run is
-#: affordable alone; five at once is what took a laptop down. A run that finds the lock
-#: taken waits for it rather than failing. The holder exports COLLECTION_TEST_LOCK_HELD so
-#: the suites a test starts in a subprocess (tests/test_db_setup.py) do not wait on their
-#: own parent. COLLECTION_TEST_LOCK=0 opts out.
+# One suite at a time per machine; subprocess suites skip it via COLLECTION_TEST_LOCK_HELD.
 _LOCK_PATH = Path(tempfile.gettempdir()) / "collection-tests.lock"
 
 
@@ -52,7 +44,6 @@ def pytest_configure(config):
     except BlockingIOError:
         print(f"waiting for another test run to finish ({_LOCK_PATH})", file=sys.stderr)
         fcntl.flock(handle, fcntl.LOCK_EX)
-    # Held until the process exits; the kernel releases it even if the run is killed.
     config._collection_test_lock = handle
     os.environ["COLLECTION_TEST_LOCK_HELD"] = "1"
 
@@ -64,12 +55,6 @@ def dataset():
 
 @pytest.fixture(scope="session")
 def tenant_id():
-    """A tenant to pseudonymize under, for the tests that are not about tenancy.
-
-    Pseudonyms are keyed per tenant, so anonymizing frames outside a `TenantScope` -- as
-    the feature and model tests do -- still needs one. Fixed rather than random so a
-    failure is reproducible.
-    """
     return uuid.UUID("44444444-4444-4444-4444-444444444444")
 
 
@@ -80,17 +65,7 @@ def index():
 
 @pytest.fixture(scope="session")
 def db_engine():
-    """An engine on a migrated database.
-
-    Only ever TEST_DATABASE_URL. Falling back to DATABASE_URL migrated a developer's own
-    database and ran the suite against whatever it held -- a model published by a real
-    `make train` turned "nothing was trained" tests red. A git worktree has no `.env`, so
-    the fallback was the default there, not an edge case.
-
-    Skips when the test database is unset or unreachable so the suite runs on a laptop with
-    nothing started; fails instead when COLLECTION_REQUIRE_DB=1, which CI sets, so a CI run
-    cannot go green by skipping every database test.
-    """
+    """Only ever TEST_DATABASE_URL; skips without it unless COLLECTION_REQUIRE_DB=1."""
     url = settings.test_database_url
     if not url:
         message = "TEST_DATABASE_URL is not set; the suite never falls back to DATABASE_URL"
@@ -114,7 +89,6 @@ def db_engine():
 
 @pytest.fixture
 def db(db_engine):
-    """A Session inside a transaction that is rolled back after the test."""
     connection = db_engine.connect()
     transaction = connection.begin()
     session = Session(bind=connection, join_transaction_mode="create_savepoint")
@@ -146,8 +120,6 @@ def bucket(monkeypatch_session):
     try:
         client.list_buckets()
     except Exception as exc:
-        # Not "unreachable": bad credentials land here too, and a CI run that says
-        # unreachable when the keys are wrong sends the reader to the wrong file.
         message = f"MinIO at {settings.s3_endpoint_url} is unusable: {exc}"
         if os.environ.get("COLLECTION_REQUIRE_DB") == "1":
             pytest.fail(message, pytrace=False)
@@ -161,6 +133,5 @@ def bucket(monkeypatch_session):
                 client.delete_object(Bucket=name, Key=item["Key"])
         client.delete_bucket(Bucket=name)
     except ClientError as exc:
-        # Never created if no test got as far as a first use; anything else is real.
         if exc.response.get("Error", {}).get("Code") != "NoSuchBucket":
             raise

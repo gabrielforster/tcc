@@ -24,7 +24,6 @@ def _tenant(db: Session, slug: str) -> Tenant:
 
 
 def _scope(db: Session, tenant: Tenant) -> TenantScope:
-    """A scope on its own Session over the test transaction: a session serves one tenant."""
     session = Session(bind=db.connection(), join_transaction_mode="create_savepoint")
     return TenantScope(session, tenant.id)
 
@@ -70,8 +69,6 @@ def test_a_receivable_carries_its_own_tenant_id_not_only_its_customers(db):
 
     assert receivable.tenant_id == one.id
 
-    # The column is the boundary, not the join: the other tenant sees nothing, with no
-    # reference to the customer needed to hide it.
     assert _scope(db, two).all(Receivable) == []
     assert [r.id for r in _scope(db, one).all(Receivable)] == [receivable.id]
 

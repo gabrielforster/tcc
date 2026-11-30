@@ -1,10 +1,3 @@
-"""Alembic environment.
-
-The URL comes from `collection.config` rather than alembic.ini so there is one place that
-says where the database is. A caller that needs another database (the test fixture) sets
-`sqlalchemy.url` on the Config, which wins.
-"""
-
 from alembic import context
 from sqlalchemy import create_engine, pool
 

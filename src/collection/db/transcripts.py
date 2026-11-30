@@ -1,16 +1,4 @@
-"""Writing a turn and the evidence behind it as one thing.
-
-A turn whose evidence was lost is worse than no turn: it looks like an answer given with
-nothing retrieved, which is a different and more alarming fact. So the turn and its
-retrieval rows are staged together inside a savepoint, and the passages are checked
-before anything is staged -- a passage with no `chunk_id` or `version_id` came from the
-in-memory index, cannot be cited, and is refused rather than silently dropped.
-
-A turn with no passages is written all the same. "No row" and "no retrieval" must not look
-alike, and an answer given with nothing retrieved is the case an analyst most wants to
-find. The caller owns the commit; this function never commits, so the turn lands or fails
-with the rest of the unit of work it is part of.
-"""
+"""Writing a turn and the evidence behind it as one thing."""
 
 from collections.abc import Sequence
 from typing import Any
