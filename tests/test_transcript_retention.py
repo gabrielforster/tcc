@@ -1,10 +1,3 @@
-"""Erasing a transcript at the end of its retention window.
-
-What a purge must do is delete the words. What it must not do is lose the fact that a
-conversation happened, lose the fact that the words were erased, or reach a thread that
-is still live or still a person's to answer.
-"""
-
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -91,7 +84,6 @@ def test_a_closed_thread_past_the_window_loses_its_turns(db):
 
 
 def test_the_conversation_itself_survives_the_purge(db):
-    """The words go; the fact that a conversation happened is what reporting counts."""
     scope = _scope(db)
     now = datetime.now(UTC)
     old = _thread(scope, closed_at=now - WINDOW - timedelta(days=1))
@@ -127,7 +119,6 @@ def test_a_closed_thread_inside_the_window_keeps_its_transcript(db):
 
 
 def test_an_open_thread_is_never_purged_however_old_it_is(db):
-    """Age is measured from closing. A thread with no `closed_at` has not started ageing."""
     scope = _scope(db)
     now = datetime.now(UTC)
     live = _thread(scope, state=ConversationState.OPEN, closed_at=None)
@@ -152,7 +143,6 @@ def test_an_escalated_thread_is_never_purged(db):
 
 
 def test_the_retrieval_evidence_goes_with_the_turns_it_belongs_to(db):
-    """A retrieval row cites a turn. Leaving it behind orphans evidence of a deleted answer."""
     scope = _scope(db)
     now = datetime.now(UTC)
     old = _thread(scope, closed_at=now - WINDOW - timedelta(days=1))

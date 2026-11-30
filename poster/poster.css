@@ -1,36 +1,24 @@
-/* A0 poster, "editorial" layout.
-
-   Header, footer and colours follow the official Católica SC template
-   (The-Portfolio-Playbook, demoday/TEMPLATE_POSTER_PORTFOLIO.pptx):
-   - red bars #C00000 under the header and at the foot of the page;
-   - title in bold #C00000, author in bold italic black, e-mail in bold italic #000099,
-     course line in bold italic #C00000, all centred to the right of the logo;
-   - body in Arial (Liberation Sans, metric-compatible), near-black on white.
-
-   The body is a strict two-column grid. Each section heading is uppercase, letter-spaced,
-   red, prefixed by a light-grey number and set on a thin grey rule. Red is the one strong
-   accent; boxes have light fills and no outlines. Sizes are in pt and mm so the screen
-   preview and the print are the same object. Every visible text is >= 20 pt
-   (export-pdf.sh refuses to build otherwise). */
+/* Católica SC A0 template. Sizes in pt and mm so screen and print match; text must stay
+   >= 20 pt (export-pdf.sh enforces it). */
 
 @page { size: 841mm 1189mm; margin: 0; }
 
 :root {
-  --red: #C00000;        /* template: title, headings, bars; the single accent */
-  --navy: #000099;       /* template: e-mail only (and sparingly in diagrams) */
-  --ink: #1A1A1A;        /* body text, near-black */
-  --ink-2: #4A4A4A;      /* captions, sources: 8.9:1 on white */
-  --num: #B8B8B8;        /* section numbers */
-  --rule: #D6D6D6;       /* thin rules */
-  --fill: #F3F3F3;       /* light box fill */
-  --red-fill: #FBECEC;   /* light red fill */
+  --red: #C00000;
+  --navy: #000099;
+  --ink: #1A1A1A;
+  --ink-2: #4A4A4A;      /* 8.9:1 on white */
+  --num: #B8B8B8;
+  --rule: #D6D6D6;
+  --fill: #F3F3F3;
+  --red-fill: #FBECEC;
   --paper: #FFFFFF;
 
   --page-w: 841mm;
   --page-h: 1189mm;
-  --side: 30mm;          /* page margin */
-  --gutter: 30mm;        /* column gap */
-  --rhythm: 10mm;        /* space between sections */
+  --side: 30mm;
+  --gutter: 30mm;
+  --rhythm: 10mm;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -53,7 +41,6 @@ html, body {
   background: var(--paper);
 }
 
-/* ---------- header (template) ----------------------------------------------- */
 .hdr {
   height: 121mm;
   display: grid;
@@ -79,7 +66,6 @@ html, body {
 .bar { background: var(--red); height: 7.4mm; flex: none; }
 .bar.foot { position: absolute; left: 0; right: 0; bottom: 1.1mm; }
 
-/* ---------- body grid -------------------------------------------------------- */
 main {
   flex: 1;
   padding: 11mm var(--side) 12mm;
@@ -90,7 +76,6 @@ main {
 }
 .row { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--gutter); align-items: start; }
 
-/* section heading: grey number, red uppercase letter-spaced title, thin rule */
 h2 {
   display: flex;
   align-items: baseline;
@@ -127,7 +112,6 @@ svg.dia .ls { letter-spacing: 0.08em; }
 
 .col { display: flex; flex-direction: column; gap: var(--rhythm); }
 
-/* ---------- 02 ética: compact check list, three per row -------------------------- */
 .ethics { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 3mm 8mm; }
 .ethics li { position: relative; padding-left: 9mm; font-size: 22pt; line-height: 1.2; }
 .ethics li::before {
@@ -135,7 +119,6 @@ svg.dia .ls { letter-spacing: 0.08em; }
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 12.5l5 5 11-12' fill='none' stroke='%23C00000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
 }
 
-/* ---------- 01 contexto -------------------------------------------------------- */
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10mm; }
 .stat .num { display: block; font-size: 70pt; font-weight: 700; line-height: 1; letter-spacing: -0.01em; }
 .stat .num small { font-size: 38pt; }
@@ -155,7 +138,6 @@ svg.dia .ls { letter-spacing: 0.08em; }
 }
 .question p { font-size: 26pt; line-height: 1.28; }
 
-/* ---------- figures -------------------------------------------------------------- */
 figure.fig { margin: 0; }
 figure.fig figcaption { font-size: 21pt; line-height: 1.25; color: var(--ink-2); margin-top: 3mm; }
 figure.fig figcaption b { color: var(--ink); font-weight: 700; }
@@ -169,7 +151,6 @@ figure.fig figcaption b { color: var(--ink); font-weight: 700; }
 }
 .shot figcaption { max-width: 100%; }
 
-/* ---------- 05 resultados ---------------------------------------------------------- */
 .heroes { display: grid; grid-template-columns: 1fr 1fr; gap: 9mm 12mm; align-content: start; }
 .hero .v { display: block; font-size: 76pt; font-weight: 700; line-height: 1; letter-spacing: -0.01em; color: var(--ink); }
 .hero.hl .v { color: var(--red); }
@@ -180,12 +161,10 @@ figure.fig figcaption b { color: var(--ink); font-weight: 700; }
 .legend span { font-size: 21pt; display: inline-flex; align-items: center; gap: 3mm; }
 .legend i { display: inline-block; width: 13mm; height: 1.6mm; }
 
-/* ---------- 06 engenharia ------------------------------------------------------------- */
 .eng { list-style: none; display: grid; gap: 3.5mm; }
 .eng li { display: grid; grid-template-columns: 13mm 1fr; column-gap: 6mm; align-items: center; font-size: 24pt; line-height: 1.25; }
 .eng svg { width: 13mm; height: 13mm; display: block; }
 
-/* ---------- 07 conclusões --------------------------------------------------------------- */
 .concl { list-style: none; display: grid; gap: 5mm; counter-reset: c; }
 .concl li { position: relative; padding-left: 12mm; counter-increment: c; font-size: 24pt; }
 .concl li::before {
@@ -195,7 +174,6 @@ figure.fig figcaption b { color: var(--ink); font-weight: 700; }
 .limits { margin-top: 6mm; padding-top: 4mm; border-top: 0.5mm solid var(--rule); font-size: 22pt; color: var(--ink-2); line-height: 1.28; }
 .limits b { color: var(--ink); }
 
-/* ---------- 08 acesse ---------------------------------------------------------------- */
 .access { display: grid; grid-template-columns: 104mm 1fr; column-gap: 12mm; align-items: start; }
 .qr { margin: 0; display: flex; flex-direction: column; }
 .qr .code { background: #fff; display: inline-block; }
@@ -210,10 +188,8 @@ figure.fig figcaption b { color: var(--ink); font-weight: 700; }
 .qr.small .code { padding: 2.5mm; background: #fff; outline: 0.4mm solid var(--rule); }
 .qr .lbl { font-size: 23pt; font-weight: 700; line-height: 1.15; margin-top: 2.5mm; }
 
-/* ---------- 09 referências ---------------------------------------------------------- */
 .refs p { font-size: 20pt; line-height: 1.22; margin-bottom: 1.2mm; padding-left: 6mm; text-indent: -6mm; }
 
-/* screen preview: grey surround so the page edge is visible */
 @media screen {
   html { background: #888; }
   body { background: #888; padding: 10mm; }

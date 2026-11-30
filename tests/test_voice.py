@@ -1,14 +1,3 @@
-"""Voice notes: what the system accepts, what it hears, and what it refuses to believe.
-
-The theme is distrust, and it is narrower than it sounds. The agent trusts a transcript
-enough to route on it -- intent survives a mangled sentence -- and refuses to trust it
-enough to act on a figure in it, because a misheard amount reads exactly like a correct
-one. The sharpest tests here are the two sides of that: `test_intent_survives_corruption_
-that_destroys_figures` is the measurement, and
-`test_a_spoken_figure_is_read_back_before_anything_is_done_with_it` is what the system
-does about it.
-"""
-
 import random
 import shutil
 from pathlib import Path
@@ -83,7 +72,6 @@ def _audio_event(path: Path | str = FIXTURE, **payload) -> Event:
     )
 
 
-# ------------------------------------------------------------------ the file itself
 @needs_ffmpeg
 def test_an_ogg_opus_voice_note_is_read_without_being_decoded():
     clip = probe(FIXTURE)
@@ -140,7 +128,6 @@ def test_ffmpeg_is_probed_rather_than_imported():
     )
 
 
-# ----------------------------------------------------------------- the transcriber
 def test_the_control_transcriber_returns_the_labelled_transcript():
     transcriber = ScriptedTranscriber(transcripts={"voice-note": "quero parcelar"})
     result = transcriber.transcribe(_clip())
@@ -159,7 +146,6 @@ def test_an_unknown_transcriber_is_refused_by_name():
 
 
 def test_the_whisper_backend_is_imported_lazily_so_a_fresh_clone_still_runs():
-    # Constructing it must not import or download anything; only transcribing may.
     transcriber = get_transcriber("whisper")
     assert transcriber.name == "whisper"
     assert transcriber._model is None
@@ -174,8 +160,6 @@ def _segment(text: str, start: float, end: float, logprob: float, no_speech: flo
 
 
 class _FakeWhisperModel:
-    """`faster_whisper.WhisperModel` without the weights: returns prepared segments."""
-
     segments: list = []
     fails_with: Exception | None = None
     loads: list[tuple[str, str]] = []
@@ -191,14 +175,12 @@ class _FakeWhisperModel:
 
         import numpy as np
 
-        # Samples, never a path: given a path, faster-whisper 1.2 decodes through PyAV, and
-        # PyAV 19 rejects the argument it passes, which failed every real clip.
+        # Samples, not a path: faster-whisper 1.2 decodes paths through PyAV, which PyAV 19 rejects.
         assert isinstance(audio, np.ndarray), "the model is handed decoded samples"
         assert audio.dtype == np.float32 and audio.ndim == 1
         assert audio.size and np.abs(audio).max() <= 1.0
         if type(self).fails_with is not None:
             raise type(self).fails_with
-        # A generator, as the real one is: decoding errors surface while iterating.
         return iter(type(self).segments), SimpleNamespace(duration=3.0, language=language)
 
 
@@ -233,7 +215,6 @@ def test_the_whisper_backend_joins_segments_and_reports_how_sure_it_was(fake_whi
     assert 0.9 < heard.confidence < 1.0
     assert heard.latency_ms > 0
     assert fake_whisper.loads == [("small", "int8")]
-    # Loaded once, not per clip.
     transcriber.transcribe_path(FIXTURE)
     assert len(fake_whisper.loads) == 1
 
@@ -295,7 +276,6 @@ def test_real_time_factor_is_compute_over_audio_length():
     assert heard.real_time_factor == pytest.approx(0.5)
 
 
-# --------------------------------------------------------------- figures in speech
 @pytest.mark.parametrize(
     "text",
     [
@@ -314,7 +294,6 @@ def test_a_message_with_no_figure_needs_no_read_back():
     assert not needs_confirmation("quero a segunda via do boleto por favor")
 
 
-# ------------------------------------------------------------------- the error model
 def test_a_perfect_recogniser_changes_nothing():
     reference = "quero parcelar a minha divida em seis vezes"
     assert degrade(reference, 0.0) == reference
@@ -328,15 +307,12 @@ def test_the_error_model_is_deterministic_for_a_seed():
 
 
 def test_corruption_actually_costs_something_the_measures_can_see():
-    # The trap this guards: most corruptions are accent loss, and every measure here
-    # folds accents. If the rest of the error model degenerated into accent-stripping,
-    # the sweep would report a word error rate near zero and flatter the system.
+    # Most corruptions are accent loss, which every measure folds away.
     reference = " ".join(["quero parcelar a minha divida em seis vezes"] * 4)
     heard = degrade(reference, 0.6, random.Random(3))
     assert wer(reference, heard) > 0.1
 
 
-# --------------------------------------------------------------------- the measures
 def test_word_error_rate_folds_accents_because_everything_downstream_does():
     assert wer("minha dívida é alta", "minha divida e alta") == 0.0
     assert cer("dívida", "divida") == 0.0
@@ -356,7 +332,6 @@ def test_a_message_with_no_figures_cannot_lose_any():
     assert figure_survival([], "quero a segunda via") == 1.0
 
 
-# ----------------------------------------------------------------------- the sweep
 def test_the_control_arm_reproduces_every_reference_transcript(messages):
     control = run(messages, rate=0.0)
     assert control.wer == 0.0
@@ -365,12 +340,6 @@ def test_the_control_arm_reproduces_every_reference_transcript(messages):
 
 
 def test_intent_survives_corruption_that_destroys_figures(messages):
-    """The finding the module exists for.
-
-    Intent is said several ways in one sentence and survives; an amount is said once and
-    does not. Asserting the *ordering* rather than a threshold keeps the test meaningful
-    when the labelled set grows -- the gap is the result, not the particular numbers.
-    """
     heavy = run(messages, rate=0.40)
     assert heavy.figure_survival < 1.0
     assert heavy.intent_agreement > heavy.figure_survival
@@ -387,7 +356,6 @@ def test_the_sweep_reports_one_row_per_rate(messages):
     assert list(table["corruption"]) == list(RATES)
 
 
-# ---------------------------------------------------------------------- the agent
 def test_the_agent_answers_a_voice_note_it_can_hear(index):
     agent = ResponsiveAgent(
         index,
@@ -412,7 +380,6 @@ def test_a_spoken_figure_is_read_back_before_anything_is_done_with_it(index):
 
 
 def test_the_same_words_typed_are_not_read_back(index):
-    """The read-back is a response to recognition risk, not to the word `reais`."""
     agent = ResponsiveAgent(index)
     typed = Event(
         type=EventType.MESSAGE_RECEIVED,
@@ -434,7 +401,6 @@ def test_audio_the_model_cannot_make_out_goes_to_a_person(index):
     produced = agent.handle(_audio_event())
     assert produced[0].type is EventType.ESCALATED_TO_HUMAN
     assert produced[0].payload["reason"] == "audio_unintelligible"
-    # The transcript still travels, so the person sees what was guessed at.
     assert produced[0].payload["transcript"] == "quero parcelar"
 
 
@@ -471,7 +437,6 @@ def test_an_opt_out_spoken_aloud_is_honoured_like_one_typed(index):
 
 
 def _live_webm(path, seconds):
-    """A WebM streamed the way MediaRecorder writes it: no duration in the header."""
     import subprocess
 
     with path.open("wb") as handle:
@@ -486,7 +451,6 @@ def _live_webm(path, seconds):
 
 @needs_ffmpeg
 def test_a_streamed_webm_without_a_header_duration_is_measured(tmp_path):
-    """Chrome's MediaRecorder writes WebM with no duration; it must not read as 0 seconds."""
     path = _live_webm(tmp_path / "live.webm", 2)
     clip = probe(path)
     assert 1.5 < clip.duration_s < 2.5

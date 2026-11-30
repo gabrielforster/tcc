@@ -1,8 +1,4 @@
-"""Importing the package registers every model on `Base.metadata`.
-
-Alembic and the test fixtures read the metadata, so a model that is not imported here is
-invisible to autogenerate.
-"""
+"""Importing the package registers every model on `Base.metadata`."""
 
 from collection.db.models.conversation import (
     Conversation,

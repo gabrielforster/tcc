@@ -1,9 +1,4 @@
-"""Extraction from the production ERP.
-
-Not enabled yet: it depends on access being granted (risk 1 in the schedule). The queries
-are already written so that switching over is only a matter of filling in ERP_DATABASE_URL
-and adjusting the target ERP's table names.
-"""
+"""Extraction from the production ERP."""
 
 import pandas as pd
 from sqlalchemy import create_engine, text

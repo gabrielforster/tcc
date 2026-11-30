@@ -1,22 +1,4 @@
-"""Inference API.
-
-Serves the priority ranking that the active module consumes: given a batch of receivables,
-it returns the probability, the decision at the model's tuned threshold, and the position
-in the contact queue.
-
-The ranking, not the probability, is the operational output. The active module works down
-a finite queue every day, so what matters is the ordering -- which is also why the models
-are selected on average precision.
-
-The models are the platform's, so the registry asks the record which version of each is
-current and fetches its weights from object storage. It never looks in a directory: a
-replica started on a machine that has never trained anything serves the same model as any
-other. If the record or the bucket cannot be reached the registry says so rather than
-pretending nothing was ever trained: `/health` reports `degraded` and `/score` answers 503
-with the reason, keeping that case distinct from the 404 a task with no published model
-gets. The load is retried on a later request, so the process recovers on its own; and one
-dependency being down must not stop the chat from serving.
-"""
+"""Inference API: priority ranking, plus the chat and demo routers."""
 
 import logging
 import time
@@ -53,20 +35,11 @@ TASKS = ("propensity", "default")
 
 @dataclass(frozen=True)
 class Loaded:
-    """What a load found, and why anything is missing from it."""
-
     bundles: dict[str, dict[str, Any]] = field(default_factory=dict)
     problems: dict[str, str] = field(default_factory=dict)
 
 
 def load_published() -> Loaded:
-    """The latest published bundle of each task, from the record and the platform prefix.
-
-    Each task is loaded on its own: one unreadable artifact must not take the others with
-    it. The per-task catch is broad on purpose -- a truncated or incompatible pickle raises
-    `UnpicklingError`, `ModuleNotFoundError` or `AttributeError`, none of which say
-    "storage" -- and every failure is kept as a reason instead of being swallowed.
-    """
     bundles: dict[str, dict[str, Any]] = {}
     problems: dict[str, str] = {}
     try:
@@ -74,7 +47,7 @@ def load_published() -> Loaded:
             for task in TASKS:
                 try:
                     bundle = load_bundle(session, task)
-                except Exception as exc:  # noqa: BLE001 - see the docstring
+                except Exception as exc:  # noqa: BLE001 - a bad pickle raises arbitrary errors
                     logger.warning("model '%s' could not be loaded: %s", task, exc)
                     problems[task] = f"{type(exc).__name__}: {exc}"
                     continue
@@ -87,14 +60,7 @@ def load_published() -> Loaded:
 
 
 class ModelRegistry:
-    """Loads the published champions at startup, and again if that load was degraded.
-
-    An outage at startup must not become a permanent "nothing is trained": the registry
-    remembers why a task is missing, `/health` reports it, `get` answers 503 (retry) rather
-    than 404 (train something) while it is, and the load is retried lazily, at most once
-    per `RETRY_SECONDS`, by the next request that needs a model.
-    """
-
+    # A degraded load answers 503 and retries lazily, so an outage is not "nothing trained".
     RETRY_SECONDS = 5.0
 
     def __init__(self, loader: Callable[[], Loaded | dict[str, dict[str, Any]]] = load_published):
@@ -154,23 +120,14 @@ def create_app(
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         registry.load()
         if settings.chat_enabled:
-            # Building the retrieval index costs a second or two. Paying it at startup
-            # keeps it off the first customer's latency, which is the one measured.
             chat.load()
             if settings.chat_seed_demo:
-                # The demo's outbound half, run against *this* channel. A mailbox is an
-                # in-memory dict, so seeding from another process would fill a mailbox
-                # nobody serves; doing it here is what makes "open the widget and the
-                # message is waiting" true rather than a claim.
+                # Mailboxes are in-memory, so seeding must run in this process.
                 from collection.channels.outbound import run as seed_contacts
                 from collection.channels.outbound import summary_lines
 
                 for line in summary_lines(seed_contacts(channel=chat.channel)):
-                    # Printed rather than logged: uvicorn configures its own loggers and
-                    # leaves the root logger alone, so an INFO record from this module
-                    # would be dropped exactly where it is supposed to be visible.
-                    # Flushed, because stdout is block-buffered when the server's output
-                    # is piped -- which is precisely when someone is reading the log.
+                    # print, not logging: uvicorn leaves the root logger unconfigured.
                     print(line, flush=True)
         yield
 
@@ -182,12 +139,9 @@ def create_app(
         lifespan=lifespan,
     )
 
-    # Every request a span and a duration when telemetry is on; nothing otherwise.
     instrument_app(app, "collection-api")
 
     if settings.chat_enabled:
-        # The widget is embedded on another origin by definition, so without CORS the
-        # browser refuses every call before it reaches this process.
         app.add_middleware(
             CORSMiddleware,
             allow_origins=settings.chat_origins,

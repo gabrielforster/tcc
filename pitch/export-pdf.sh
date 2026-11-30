@@ -1,10 +1,6 @@
 #!/usr/bin/env bash
-# Export a reveal.js deck to PDF, one 1280x720 page per slide with every fragment shown.
-#
-# Headless `--print-to-pdf` on `?print-pdf` does not work with the current Chromium: it
-# prints before reveal.js builds its print layout, so the deck comes out blank or paginated
-# like a web page. Screenshotting each slide and binding the images sidesteps the print
-# path entirely.
+# Headless `--print-to-pdf` prints before reveal.js builds its print layout, so screenshot
+# each slide and bind the images instead.
 #
 #   ./export-pdf.sh defesa.html defesa.pdf
 set -euo pipefail
@@ -18,7 +14,6 @@ browser="$(command -v chromium || command -v chromium-browser || command -v goog
 shots="$(mktemp -d)"
 trap 'rm -rf "$shots"' EXIT
 
-# Top-level <section>s are the slides; reveal's hash URLs (#/n) address them from 0.
 count="$(grep -c '^<section' "$here/$deck" || true)"
 [ "$count" -gt 0 ] || { echo "no top-level <section> found in $deck" >&2; exit 1; }
 

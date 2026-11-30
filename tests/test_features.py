@@ -1,7 +1,3 @@
-"""The test that matters most here is the temporal-leakage one: if it starts failing,
-block II metrics turn optimistic and the whole experiment loses its value.
-"""
-
 from pathlib import Path
 
 import joblib
@@ -15,7 +11,6 @@ from collection.features.preprocess import fit_and_save
 
 @pytest.fixture(scope="module")
 def tables(dataset, tenant_id):
-    """The anonymized frames, in memory: building features needs no directory."""
     return anonymize(dataset, tenant=tenant_id)
 
 

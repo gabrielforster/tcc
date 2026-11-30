@@ -1,25 +1,4 @@
-"""The LLM responder: the generation half of the responsive agent.
-
-It plugs into the `Responder` seam the agent already defines, so retrieval, intent
-classification and escalation are byte-for-byte the same as with `TemplateResponder`.
-That is what makes the comparison in `evaluate.py` mean something: the only variable
-between the two arms is how the answer is written.
-
-Three behaviours are worth stating up front, because each is a decision rather than an
-implementation detail.
-
-**No passages, no call.** With nothing retrieved the answer hands over to a human, and the
-model is never invoked. Asking a model to answer without evidence is asking it to invent,
-and it also spends money to produce the one output that is guaranteed to be wrong.
-
-**A refusal is a success.** The prompt gives the model `NAO_SEI` as an exit, and emitting
-it marks the answer ungrounded, which the agent already routes to a person. A system that
-can only answer will answer anything.
-
-**Failure falls back, it does not raise.** Expired key, rate limit, timeout: the customer
-still gets the templated reply. The fallback is recorded on the answer rather than hidden,
-so an evaluation run cannot quietly report template results under the LLM's name.
-"""
+"""LLM responder: no passages, no call; refusals escalate; failures fall back to the template."""
 
 from collection.agents.conversation import Conversation
 from collection.agents.intent import Intent
@@ -38,14 +17,7 @@ from collection.voice.speak import spoken_words
 
 
 def _is_refusal(text: str) -> bool:
-    """True when the model took the exit the prompt gave it.
-
-    Matched anywhere in the reply, not as the whole of it. The prompt asks for the token
-    "and nothing else", and a small model still appends the citation line it was told to
-    end every answer with -- `NAO_SEI Fonte: (politica-de-cobranca.md)`. An exact match
-    scored that as an answer and would have sent the raw token to the customer; a reply
-    carrying the token is never something to send, whatever surrounds it.
-    """
+    # Substring match: small models append a Fonte line after the refusal token.
     return REFUSAL in text.upper()
 
 
@@ -61,7 +33,6 @@ class LLMResponder(Responder):
         self.client = client or get_client()
         self.fallback = fallback if fallback is not None else TemplateResponder()
         self.system_prompt = system_prompt
-        #: Generation failures in this process, for the evaluation to report honestly.
         self.failures: list[str] = []
 
     def respond(
@@ -88,7 +59,7 @@ class LLMResponder(Responder):
                 self.failures.append(str(error))
                 current.set_attribute("error.type", type(error.__cause__ or error).__name__)
                 return self._fall_back(message, intent, passages, history, max_words, "fallback")
-            # Counts, never content: the prompt carries the customer's message.
+            # Counts only: the prompt carries customer data.
             current.set_attributes(
                 {
                     "gen_ai.response.model": completion.model,
@@ -105,14 +76,10 @@ class LLMResponder(Responder):
 
         citations = self._citations(text, passages)
         if max_words is not None:
-            # The citation line is evidence for the record, not something to say aloud.
             from collection.llm.faithfulness import without_citations
 
             text = without_citations(text)
             if spoken_words(text) > max_words:
-                # Asked for a length and ignored it. The budget is what makes the call
-                # usable, so it is held here rather than trusted to the prompt; the
-                # template's spoken reply is grounded by construction and cut to the budget.
                 return self._fall_back(message, intent, passages, history, max_words, "over_budget")
 
         return Answer(text=text, citations=citations, grounded=True, responder=self.name)
@@ -132,17 +99,10 @@ class LLMResponder(Responder):
         return answer
 
     def _citations(self, text: str, passages: list[Retrieved]) -> list[str]:
-        """What the answer cited, kept to documents that were actually retrieved.
-
-        A citation of a document the model was never shown is dropped rather than
-        reported: it is not evidence, and passing it on would put a fabricated source in
-        front of the customer. The drop is still visible -- `faithfulness.evaluate` reads
-        the raw text and counts it as an invalid citation.
-        """
+        # Citations of unseen documents are dropped; faithfulness still counts them.
         from collection.llm.faithfulness import citations_in
 
         sources = [hit.document_id for hit in passages]
         cited = [name for name in citations_in(text) if name in sources]
-        # The model omitted the Fonte line: credit the passages it was given, since the
-        # answer could not have been built from anything else.
+        # No Fonte line: credit the passages it was given.
         return cited or list(dict.fromkeys(sources))

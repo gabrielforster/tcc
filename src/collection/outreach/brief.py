@@ -1,17 +1,4 @@
-"""What the system knows about a receivable before it writes to the customer.
-
-A `Brief` is the *only* input a composer gets. That is the whole point of the type: an
-outbound message may state a figure exactly when the brief carries it, which is what makes
-`compliance.py` able to tell a legitimate amount from an invented one. It is the outbound
-twin of the retrieved passages the responsive agent answers from -- same discipline, same
-reason.
-
-The commercial terms are not written here. They are read from
-`knowledge/tabela-de-parcelamento.csv`, the same file the retriever serves to the
-responsive agent, so the offer the system *sends* and the answer it *gives* cannot
-disagree. Duplicating the table into a Python dict would let them drift silently, and the
-first symptom would be a customer quoting an outbound message back at the chat.
-"""
+"""Brief: the only input a composer gets. Terms come from the same CSV the retriever serves."""
 
 import csv
 from dataclasses import dataclass
@@ -24,16 +11,10 @@ from collection.data.sources.synthetic import delinquency_stage
 
 
 def brl(amount: float) -> str:
-    """`1250.0` -> `R$ 1.250,00`, in the notation a Brazilian customer reads."""
     return "R$ " + f"{amount:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
 
 
-#: Delinquency stage -> the row of the instalment table that applies to it.
-#:
-#: `pre_due` has no row: nothing is late yet, so there is nothing to discount and no
-#: instalment plan to offer -- the message is a reminder, not an offer. The table's
-#: `acima de 180 dias` row is likewise unreachable from a stage, because `60+` is the last
-#: bucket the detector produces; a longer-horizon stage would need a bucket of its own.
+# pre_due has no row: a reminder, not an offer.
 STAGE_TO_FAIXA = {
     "1-7": "1 a 7 dias",
     "8-30": "8 a 30 dias",
@@ -41,14 +22,12 @@ STAGE_TO_FAIXA = {
     "60+": "61 a 180 dias",
 }
 
-#: Legal floor on any instalment, from `knowledge/limites-de-alcada.md`.
+# Floor per knowledge/limites-de-alcada.md.
 MIN_INSTALMENT_BRL = 50.0
 
 
 @dataclass(frozen=True)
 class Terms:
-    """The commercial offer available at one delinquency stage."""
-
     faixa: str
     entrada_percent: float
     max_instalments: int
@@ -56,19 +35,12 @@ class Terms:
     interest_percent: float
 
     def instalments_for(self, amount: float) -> int:
-        """How many instalments this amount actually supports.
-
-        The table caps the count; the R$ 50,00 floor caps it again for a small debt, and
-        the floor is the binding one more often than the table is. Offering twelve
-        instalments of R$ 18,00 would be an offer the operation cannot honour.
-        """
         affordable = int(amount // MIN_INSTALMENT_BRL)
         return max(1, min(self.max_instalments, affordable))
 
 
 @lru_cache(maxsize=1)
 def load_terms(path: Path | None = None) -> dict[str, Terms]:
-    """Read the instalment table and key it by delinquency stage."""
     path = path or settings.dir_knowledge / "tabela-de-parcelamento.csv"
     by_faixa: dict[str, Terms] = {}
     with Path(path).open(encoding="utf-8") as handle:
@@ -85,8 +57,6 @@ def load_terms(path: Path | None = None) -> dict[str, Terms]:
 
 @dataclass(frozen=True)
 class Brief:
-    """Everything a composer may use, and nothing else."""
-
     customer_id: str
     amount: float
     days_late: int
@@ -95,8 +65,7 @@ class Brief:
     due_date: date | None = None
     attempt: int = 1
     channel: str = "chat"
-    #: Who is collecting. Named in every message: an unidentified collector is the first
-    #: thing the CDC's transparency duty rules out.
+    # CDC transparency: the collector is named in every message.
     creditor: str = "Simplifica"
 
     @property
@@ -122,7 +91,6 @@ class Brief:
         return terms.discount_percent if terms else 0.0
 
     def facts(self) -> dict[str, object]:
-        """The brief as the flat block of facts handed to a model."""
         terms = self.terms
         facts: dict[str, object] = {
             "credor": self.creditor,
@@ -144,7 +112,6 @@ class Brief:
 
 
 def load_briefs(path: Path | None = None) -> list[Brief]:
-    """Read `knowledge/outreach-briefs.json`."""
     import json
 
     path = Path(path or settings.dir_knowledge / "outreach-briefs.json")

@@ -1,26 +1,4 @@
-"""Traces, metrics and logs for the two servers, over OpenTelemetry. Off unless asked.
-
-Everything here is a no-op until `setup` finds a collector to talk to
-(`OTEL_EXPORTER_OTLP_ENDPOINT`, from the environment or `.env`). The instruments below are
-created against the OpenTelemetry *API*, which hands out proxies that do nothing until an
-SDK provider is installed -- so the code that records a retrieval or an escalation does it
-unconditionally, and a test run, a pipeline step or a laptop without a collector pays one
-attribute lookup for it and nothing else: no exporter, no thread, no handler on the root
-logger, no change to what is printed.
-
-What is recorded is chosen to be operational and anonymous. Attributes are bounded
-vocabularies -- a task, a model, a responder, a reason, a stage -- never a message, a
-transcript, a customer id or a session id. That is the LGPD habit the rest of the system
-keeps (the data is synthetic in production, and the habit is the point), and it is also
-what keeps the metric series countable: an attribute with an unbounded set of values is a
-new time series per value.
-
-Auto-instrumentation covers the edges: every HTTP request (FastAPI), every query
-(SQLAlchemy), every call to the openai-protocol LLM server (requests). The Anthropic SDK
-emits its own spans through the same API, metadata only. The custom spans are the steps
-in between that only this code knows about: the orchestrator, retrieval, the responder,
-a call turn.
-"""
+"""Traces, metrics and logs for the two servers, over OpenTelemetry. Off unless asked."""
 
 import logging
 import os
@@ -39,9 +17,7 @@ logger = logging.getLogger(__name__)
 tracer = trace.get_tracer("collection")
 _meter = metrics.get_meter("collection")
 
-# Bucket boundaries are advice to the SDK, stated here because its defaults are tuned for
-# milliseconds and every duration below is in seconds (the OpenTelemetry convention, and
-# what Prometheus' `_seconds` suffix then says out loud).
+# Seconds; the SDK's default buckets assume milliseconds.
 _SECONDS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]
 
 SCORING_BATCH = _meter.create_histogram(
@@ -119,15 +95,7 @@ def endpoint() -> str:
 
 
 def setup(service_name: str, *, span_exporter=None, metric_reader=None) -> bool:
-    """Install the SDK and export to the collector; True when telemetry is on.
-
-    Idempotent, because both servers call it from their app factory and an app can be
-    built more than once in a process (uvicorn's reload, the tests). The providers are
-    process-global in OpenTelemetry and can be set exactly once.
-
-    `span_exporter` and `metric_reader` are for the tests: given, they replace the OTLP
-    exporters and turn telemetry on without a collector, and logs are left alone.
-    """
+    """Install the SDK and export to the collector; True when telemetry is on."""
     if _state["enabled"]:
         return True
     url = endpoint()
@@ -137,8 +105,7 @@ def setup(service_name: str, *, span_exporter=None, metric_reader=None) -> bool:
     try:
         _install(service_name, url, span_exporter, metric_reader)
     except ImportError as error:
-        # The endpoint is set but the `otel` extra is not installed: say so once and run
-        # without telemetry, rather than refusing to serve over a missing dashboard.
+        # Missing `otel` extra: run without telemetry rather than refuse to serve.
         logger.warning("telemetry is configured but unavailable (uv sync --extra otel): %s", error)
         return False
     _state["enabled"] = True
@@ -153,21 +120,15 @@ def _install(service_name: str, url: str, span_exporter, metric_reader) -> None:
     from opentelemetry.sdk.trace import TracerProvider
     from opentelemetry.sdk.trace.export import BatchSpanProcessor, SimpleSpanProcessor
 
-    # The stable HTTP conventions (`http.server.request.duration` in seconds, with
-    # `http.route` and `http.response.status_code`) rather than the instrumentation's
-    # older default; the dashboards are written against these names. Set before the first
-    # instrumentor reads it, and only if the deployment has not chosen otherwise.
+    # Stable HTTP semconv names, which the dashboards query; must be set before instrumenting.
     os.environ.setdefault("OTEL_SEMCONV_STABILITY_OPT_IN", "http")
 
     environment = settings.deployment_environment
     resource = Resource.create(
         {
-            # OTEL_SERVICE_NAME wins, as everywhere in OpenTelemetry; the default is the
-            # server's own name, so a process run by hand is still told apart.
             "service.name": os.environ.get("OTEL_SERVICE_NAME") or service_name,
             "service.version": settings.app_version,
-            # Both spellings: `deployment.environment` is what the dashboards filter on,
-            # `.name` is the current convention and costs nothing to send as well.
+            # Dashboards filter on the legacy key; `.name` is the current convention.
             "deployment.environment": environment,
             "deployment.environment.name": environment,
         }
@@ -187,14 +148,13 @@ def _install(service_name: str, url: str, span_exporter, metric_reader) -> None:
     if metric_reader is None:
         from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
 
-        # 15 s: Prometheus' `rate()` over a 1-minute window needs a few samples in it.
+        # A 1-minute rate() needs several samples.
         metric_reader = PeriodicExportingMetricReader(
             OTLPMetricExporter(endpoint=f"{url}/v1/metrics"), export_interval_millis=15_000
         )
     metrics.set_meter_provider(MeterProvider(resource=resource, metric_readers=[metric_reader]))
 
-    # The LLM's openai-protocol client. The exporters use requests too, and suppress their
-    # own instrumentation, so the export does not trace itself.
+    # The exporters suppress their own requests instrumentation, so exports are not traced.
     RequestsInstrumentor().instrument()
 
     if url and span_exporter is None:
@@ -202,18 +162,7 @@ def _install(service_name: str, url: str, span_exporter, metric_reader) -> None:
 
 
 def _install_logs(resource, url: str) -> None:
-    """Ship log records to the collector, each stamped with the trace it was written in.
-
-    Handlers go on the root logger, not on any one module's, so every `collection.*`
-    logger reaches the collector without being listed here -- including ones added later,
-    such as the call server's network-check outcomes on `collection.call`. `collection` is
-    lowered to INFO for the same reason; everything else stays at WARNING, so a library's
-    chatter does not fill the log store.
-
-    A handler on the root logger switches off Python's last-resort handler, which is what
-    printed warnings to stderr until now. One is added back at the same level, so the
-    container log shows what it showed before, now with the trace id.
-    """
+    """Ship log records to the collector, each stamped with the trace it was written in."""
     from opentelemetry._logs import set_logger_provider
     from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
     from opentelemetry.instrumentation.logging import LoggingInstrumentor
@@ -225,8 +174,7 @@ def _install_logs(resource, url: str) -> None:
         BatchLogRecordProcessor(OTLPLogExporter(endpoint=f"{url}/v1/logs"))
     )
     set_logger_provider(provider)
-    # No `inject_trace_context`: the exported record carries its trace id natively, and
-    # injecting it as well would store it a second time as a log attribute.
+    # No inject_trace_context: the record carries the trace id natively.
     LoggingInstrumentor().instrument(log_handler_level=logging.INFO)
 
     stderr = logging.StreamHandler(sys.stderr)
@@ -239,11 +187,7 @@ def _install_logs(resource, url: str) -> None:
 
 
 class _TraceFormatter(logging.Formatter):
-    """`LEVEL logger [trace_id=...] message`, the id read from the span the record is in.
-
-    Read at format time, which is still the thread that logged, rather than written onto
-    the record, which every other handler would then see and export.
-    """
+    """`LEVEL logger [trace_id=...] message`, the id read from the span the record is in."""
 
     def __init__(self) -> None:
         super().__init__("%(levelname)s %(name)s [trace_id=%(trace_id)s] %(message)s")
@@ -255,11 +199,7 @@ class _TraceFormatter(logging.Formatter):
 
 
 def instrument_app(app, service_name: str) -> None:
-    """Trace and measure every request to a FastAPI app, when telemetry is on.
-
-    `/health` is left out: the container health check calls it every fifteen seconds, and
-    those requests would be most of the traces and none of the interest.
-    """
+    """Trace and measure every request to a FastAPI app, when telemetry is on."""
     if not setup(service_name):
         return
     from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
@@ -268,11 +208,7 @@ def instrument_app(app, service_name: str) -> None:
 
 
 def instrument_engine(engine) -> None:
-    """Trace the queries of one SQLAlchemy engine, when telemetry is on.
-
-    Per engine rather than by patching `create_engine`: `db.session` binds that name at
-    import, before any server has called `setup`, so a patch would never be seen.
-    """
+    """Trace the queries of one SQLAlchemy engine, when telemetry is on."""
     if not enabled():
         return
     from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
@@ -289,11 +225,7 @@ def span(name: str, **attributes: Any) -> Iterator[trace.Span]:
 
 @contextmanager
 def timed(histogram, **attributes: Any) -> Iterator[dict[str, Any]]:
-    """Record how long the block took on `histogram`, in seconds.
-
-    Yields the attribute dict so the block can add what it only learns at the end -- the
-    outcome, the model that answered.
-    """
+    """Record how long the block took on `histogram`, in seconds."""
     started = time.perf_counter()
     try:
         yield attributes

@@ -15,7 +15,6 @@
   <div class="reveal">
     <div class="slides">
 
-<!-- 1 · Capa -->
 <section class="cover">
 <p class="kicker">TCC · Engenharia de Software · Defesa</p>
 <h1 class="headline">Sistema Multiagente <em>Inteligente</em> de Cobrança</h1>
@@ -25,7 +24,6 @@
 <aside class="notes">Bom dia. Sou Gabriel Forster Rocha e vou apresentar o resultado do meu TCC: um <strong>sistema multiagente de cobrança</strong>. Na proposta eu descrevi o que pretendia construir. Hoje eu mostro o que foi <strong>construído</strong>, o que foi <strong>medido</strong> e — tão importante quanto — o que <strong>ficou em aberto</strong> e por quê.</aside>
 </section>
 
-<!-- 2 · Problema -->
 <section>
 <p class="kicker">01 · O problema</p>
 <h2 class="headline">Muito crédito para recuperar, <em>pouca capacidade</em> de cobrar.</h2>
@@ -35,7 +33,6 @@
 <aside class="notes">O ponto de partida é o mesmo da proposta: inadimplência recorde — 213 bilhões de reais, 8,9 milhões de empresas — e uma cobrança que ainda é majoritariamente manual. Mas tem um detalhe que pesou no projeto inteiro: cobrança é uma atividade <strong>regulada</strong>. Horário permitido, frequência, opt-out, LGPD, a lei do superendividamento. Qualquer automação que esqueça isso é um passivo, não um produto.</aside>
 </section>
 
-<!-- 3 · Pergunta e resposta curta -->
 <section>
 <p class="kicker">02 · Pergunta de pesquisa</p>
 <p class="rq">Um sistema multiagente — LLM com RAG, agentes proativos e ML preditivo — <em>aumenta a eficiência</em> da recuperação de crédito frente à cobrança manual e semiautomatizada?</p>
@@ -43,7 +40,6 @@
 <aside class="notes">A pergunta de pesquisa é esta. Vou adiantar a resposta, para que vocês possam julgar o resto da apresentação contra ela: <strong>sim, mas de forma condicional</strong>. A predição melhora a recuperação <strong>na medida em que a capacidade de contato é escassa</strong>. E isso foi mostrado em <strong>simulação</strong>, não numa operação real — porque os dados de uma operação real não estavam disponíveis. Vou mostrar como cheguei a isso.</aside>
 </section>
 
-<!-- 4 · Arquitetura -->
 <section class="slide-fig">
 <p class="kicker">03 · O que foi construído</p>
 <h2 class="headline">Um orquestrador, três agentes, <em>dois canais</em>.</h2>
@@ -68,7 +64,6 @@
 <aside class="notes"><em>[Avance com → revelando cada camada.]</em> A arquitetura que existe hoje. No topo, o <strong>orquestrador</strong>: ele recebe eventos e decide quem age. Uma decisão importante: o <strong>opt-out é verificado antes de qualquer agente rodar</strong> — a conformidade não depende de nenhum agente lembrar dela. → Três agentes: o <strong>responsivo</strong> classifica a intenção e responde com base em documentos recuperados, ou escala para uma pessoa; o <strong>proativo</strong> decide quem contatar, quando e com que mensagem, sob o motor de regras; o <strong>preditivo</strong> ordena a carteira. → Os canais seguem um <strong>contrato único</strong>: chat e voz. Nenhum agente importa um canal — um teste garante isso. Reconhecimento e síntese de fala rodam <strong>localmente</strong>. → Por baixo, um registro durável multi-tenant, com chave de pseudonimização derivada por cliente.</aside>
 </section>
 
-<!-- 5 · Dados e D1 -->
 <section class="dense">
 <p class="kicker">04 · Dados</p>
 <h2 class="headline">Não existe base pública de <em>cobrança</em>. Isso mudou o projeto.</h2>
@@ -79,7 +74,6 @@
 <aside class="notes">A primeira descoberta do trabalho foi sobre dados, e ela moldou todo o resto. <strong>Não existe base pública</strong> que ligue recebíveis aos contatos de cobrança feitos sobre eles — e o acesso ao ERP não aconteceu. Então tomei a decisão que chamo de D1: trabalhar com dados públicos e sintéticos, e tratar a comparação operacional como uma <strong>limitação declarada</strong>, não como resultado. O gerador sintético serve para verificar o protocolo de treino. A base Bank Marketing, com 41 mil contatos reais, é o único comportamento humano real do trabalho. E a LGPD foi tratada por construção: pseudônimo com HMAC e chave por tenant.</aside>
 </section>
 
-<!-- 6 · Preditivo -->
 <section class="dense">
 <p class="kicker">05 · Módulo preditivo</p>
 <span class="label-honest">dados sintéticos · verifica o protocolo</span>
@@ -96,7 +90,6 @@
 <aside class="notes">O módulo preditivo tem duas tarefas: propensão a pagar e inadimplência futura. <strong>Atenção: estes números vêm do gerador sintético</strong> — eles mostram que o protocolo de treino funciona e não tem vazamento, não que o modelo prevê pagamento real. O achado útil é metodológico: na tarefa 2, o campeão tem <strong>acurácia menor</strong> que prever sempre "não inadimplente" — 0,762 contra 0,836 — e mesmo assim é o único modelo útil: multiplica a precisão média por 2,5. A meta de acurácia da proposta estava mal formulada para um alvo desbalanceado; por isso a seleção usa precisão média, com validação temporal.</aside>
 </section>
 
-<!-- 7 · Contato -->
 <section class="dense">
 <p class="kicker">06 · Estratégia de contato</p>
 <h2 class="headline">A resposta cai <em>58%</em> em seis tentativas.</h2>
@@ -108,7 +101,6 @@
 <aside class="notes">Este é o primeiro resultado sobre comportamento humano real. Na base Bank Marketing, a taxa de resposta cai a cada nova tentativa: de <strong>13% na primeira para 5,5% a partir da sexta</strong> — uma queda de 58%. Por volta da quinta tentativa, ela já caiu quase pela metade. Por isso o motor de regras limita a <strong>quatro tentativas com 48 horas</strong> de intervalo: os números vêm daqui. E um detalhe que parece pequeno: a janela de horário é avaliada no fuso de São Paulo — oito da manhã UTC são cinco da manhã aqui, um horário ilegal de contato. A ressalva: é telemarketing bancário, não cobrança.</aside>
 </section>
 
-<!-- 8 · RAG + responsivo -->
 <section class="dense">
 <p class="kicker">07 · Agente responsivo</p>
 <h2 class="headline">Responder com <em>citação</em> — ou passar para uma pessoa.</h2>
@@ -120,7 +112,6 @@
 <aside class="notes">O agente responsivo classifica a intenção — 0,913 de acurácia em 23 mensagens rotuladas — e responde com base em trechos recuperados, sempre com citação. Se não há evidência, ele <strong>escala para uma pessoa</strong>. Duas expectativas registradas antes da medição falharam, e eu acho isso importante: o modelo neural de embeddings <strong>não superou</strong> o TF-IDF, e acrescentar o contexto da conversa por concatenação <strong>piorou</strong> a recuperação antes de uma versão com consultas intercaladas melhorá-la. A lição é sobre avaliação: um benchmark que não consegue expressar a falha não consegue medir a correção.</aside>
 </section>
 
-<!-- 9 · Proativo + conformidade -->
 <section class="dense">
 <p class="kicker">08 · Agente proativo e conformidade</p>
 <h2 class="headline">Conformidade como <em>propriedade verificável</em>, não como prompt.</h2>
@@ -132,7 +123,6 @@
 <aside class="notes">No agente proativo, a decisão de projeto foi tratar a conformidade como uma <strong>propriedade verificável</strong>, não como uma instrução no prompt. O opt-out é verificado antes dos agentes — e de novo no momento da entrega, porque o cliente pode se descadastrar entre um e outro. Toda mensagem passa por um checador com cinco verificações. E o checador achou um problema real no meu próprio controle: um template por faixa de atraso passou em 18 de 20 casos; as duas falhas eram SMS com 250 caracteres. A mensagem é função da faixa <strong>e</strong> do canal. No SMS, o que sai primeiro é a saudação pelo nome, porque as divulgações obrigatórias não podem sair.</aside>
 </section>
 
-<!-- 10 · Canais -->
 <section class="dense">
 <p class="kicker">09 · Mudança de escopo</p>
 <h2 class="headline">Sem WhatsApp nem telefonia: <em>o mesmo contrato</em>, outros canais.</h2>
@@ -143,7 +133,6 @@
 <aside class="notes">Aqui está a principal mudança de escopo, e eu quero ser transparente sobre ela. A proposta previa WhatsApp Business e telefonia real. As duas exigiam conta comercial, aprovação de templates e custo — e <strong>não acrescentavam nenhuma decisão nova</strong> aos agentes. Troquei por um canal de chat simulado e uma chamada de voz por WebRTC autohospedada, atrás do <strong>mesmo contrato de canal</strong>. O que se perde, e está no artigo: "entregue" e "lida" vêm do navegador, não de uma operadora, então não há métrica de alcance de campanha. À direita, uma conversa iniciada pelo agente proativo e uma escalação para uma pessoa.</aside>
 </section>
 
-<!-- 11 · Voz: assimetria do erro -->
 <section class="dense">
 <p class="kicker">10 · Voz · erro de reconhecimento</p>
 <h2 class="headline">A intenção sobrevive ao erro. <em>O valor, não.</em></h2>
@@ -156,7 +145,6 @@
 <aside class="notes">Na voz, o achado é uma <strong>assimetria</strong>. A intenção é dita de várias formas numa mesma frase, e sobrevive ao erro de reconhecimento. Um valor é dito uma vez só. Com uma taxa de erro de palavras de 0,099 — uma transcrição que se lê sem estranhamento — um em cada sete valores falados já está errado: "mil duzentos e cinquenta" vira "meu duzentos e cinquenta". E o reconhecedor continua confiante. Por isso a decisão de projeto: <strong>todo valor ouvido é lido de volta</strong> ao cliente antes de virar ação.</aside>
 </section>
 
-<!-- 12 · Chamada em tempo real -->
 <section class="dense">
 <p class="kicker">11 · Chamada em tempo real</p>
 <h2 class="headline">2,2 s por turno — e uma resposta <em>feita para o ouvido</em>.</h2>
@@ -170,7 +158,6 @@
 <aside class="notes">A chamada em tempo real funciona de ponta a ponta numa sala LiveKit real: <strong>2,2 segundos</strong> do fim da fala do cliente até a primeira palavra da resposta. O Whisper é cerca de 60% disso; o agente, menos de 60 milissegundos. Tudo roda localmente — porque a resposta lê em voz alta a dívida de uma pessoa nomeada. A primeira medição achou um problema que a tabela não mostra: o template lia trechos inteiros, e cada resposta falada durava em mediana <strong>102 segundos</strong>. A correção não foi no canal — o contrato proíbe o canal de decidir que parte de uma política o cliente ouve. A chamada <strong>declara</strong> quanto cabe: 43 palavras, que vêm de uma meta de 20 segundos vezes a velocidade mais lenta medida do sintetizador, 2,15 palavras por segundo. O respondedor escolhe a seção do documento que melhor responde e a lê literalmente, sem parafrasear. Medido de novo: mediana de <span class="v-voz-fala">12,1 s</span>, máximo de 19,2, todas as 18 falas dentro da meta — e as respostas do chat continuam idênticas. Limitação: a recuperação ainda pode escolher o trecho errado. E o que <strong>não</strong> foi verificado: uma pessoa falando pelo microfone do navegador; só fala sintetizada.</aside>
 </section>
 
-<!-- 13 · Experimento — figura -->
 <section class="dense">
 <p class="kicker">12 · Experimento contra os baselines</p>
 <h2 class="headline">A predição só rende quando o contato é <em>escasso</em>.</h2>
@@ -179,7 +166,6 @@
 <aside class="notes">Este é o resultado central. Como não havia operação real, o experimento é uma <strong>simulação declarada</strong>: uma carteira sintética, quatro braços — manual, semiautomatizado, só a ordenação, e o sistema completo — todos sob as mesmas regras, com a resposta ao contato vinda da curva da Bank Marketing. Trinta replicações pareadas por semente. No eixo horizontal, quantos contatos por dia a operação consegue fazer. Quando a capacidade é escassa, à esquerda, o sistema se separa dos baselines. Quando há capacidade para contatar todo mundo, à direita, as curvas se encontram: a ordem deixa de importar.</aside>
 </section>
 
-<!-- 14 · Experimento — números -->
 <section class="dense">
 <p class="kicker">12 · Experimento · números</p>
 <h2 class="headline">+4,8 p.p. a custo menor — e o ganho vem da <em>ordem</em>.</h2>
@@ -192,7 +178,6 @@
 <aside class="notes">Os números. Com 2 a 4 contatos por dia, o sistema recupera <strong>4,8 pontos percentuais a mais</strong> do valor em risco em 30 dias do que o semiautomatizado, com intervalos longe de zero. Com 8 por dia, 1,3; com 16, nada. A ablação mostra que <strong>o ganho vem da ordenação</strong>: os lembretes preventivos — um diferencial da proposta — acrescentam no máximo 0,1 ponto. A automação, sozinha, reduz muito o custo: 34 reais por mil recuperados numa mesa manual, 6 no semiautomatizado, menos de 2 com o sistema. Em 90 dias todos recuperam o mesmo: o contato muda <strong>quando</strong> o cliente paga, não <strong>se</strong> paga. E a auditoria independente achou zero violações. Ressalva: as magnitudes pertencem ao simulador; o que eu afirmo é a direção e a dependência da capacidade.</aside>
 </section>
 
-<!-- 15 · LLM local -->
 <section class="dense">
 <p class="kicker">13 · Braço gerativo</p>
 <span class="label-honest">qwen2.5:3b local, CPU · um piso, não um teto</span>
@@ -206,7 +191,6 @@
 <aside class="notes">O braço com LLM. Eu não tinha chave de um provedor hospedado, então medi com um modelo de <strong>3 bilhões de parâmetros, local, em CPU</strong>. Esses números são um <strong>piso</strong>. O modelo foi menos fiel que o template e lento demais para chat ao vivo: 11 segundos no p95. Nas mensagens proativas, dobrou a variedade, mas só 11 de 20 passaram no checador — e é o checador, rodando fora do redator, que impede que essas mensagens sejam enviadas. E um modelo fraco tem uma utilidade: ele respondeu "NAO_SEI" seguido de uma citação, e isso expôs um defeito no detector que teria mostrado o token cru ao cliente. Trocar para um modelo hospedado é uma linha de configuração.</aside>
 </section>
 
-<!-- 16 · Qualidade -->
 <section class="dense">
 <p class="kicker">14 · Qualidade de software</p>
 <h2 class="headline">Testado onde importa, medido <em>sob carga</em>.</h2>
@@ -215,7 +199,6 @@
 <aside class="notes">Na qualidade de software, a meta do cronograma era cobrir 80% das funções críticas. Medi por função, não por linha. As 152 funções críticas passaram de 90 para <strong>100% executadas</strong>, com 802 testes, incluindo os três fluxos de ponta a ponta pelo orquestrador. E a medição achou o que o projeto afirmava sem evidência: os parsers de PDF e DOCX e os clientes reais do Whisper e da Anthropic nunca tinham rodado. Na carga, de 1 a 400 conversas simultâneas, zero erros e p95 de 0,32 segundo com 100 conversas — num processo, em memória e sem LLM no turno.</aside>
 </section>
 
-<!-- 17 · Limitações -->
 <section class="dense">
 <p class="kicker">15 · Limitações</p>
 <h2 class="headline">O que este trabalho <em>não</em> mostra.</h2>
@@ -223,7 +206,6 @@
 <aside class="notes">As limitações, que estão todas no artigo. A maior: <strong>não há dados operacionais reais</strong>. Os modelos foram treinados em dados sintéticos e o experimento é uma simulação — então eu afirmo a direção e a dependência da capacidade, não as magnitudes. O braço LLM foi medido só com um modelo local pequeno. A carga foi medida sem LLM. Os canais são simulados. A voz é uma prova de conceito reduzida, sem barge-in e sem telefonia; a resposta curta é tão boa quanto o trecho que a recuperação escolhe; e o microfone real não foi verificado. E os conjuntos rotulados são pequenos.</aside>
 </section>
 
-<!-- 18 · Conclusão -->
 <section>
 <p class="kicker">16 · Conclusão</p>
 <p class="rq">A predição melhora a recuperação <em>na medida da escassez</em> da operação — sob o modelo de resposta declarado. A automação sozinha reduz custo; a voz responde em <em>~2 s</em>, com respostas de ~12 s.</p>
@@ -231,7 +213,6 @@
 <aside class="notes">Para concluir. O trabalho entregou um sistema em que cada decisão — quem contatar, quando, por qual canal, o que dizer e quando passar a uma pessoa — é tomada por um componente substituível, registrada com sua causa e <strong>medida contra um controle</strong>. Quanto à hipótese: a predição melhora a recuperação <strong>na medida da escassez</strong> da operação. Uma operação que contata toda a carteira dentro da janela não ganha nada com o módulo preditivo; uma que só alcança uma fração ganha cerca de cinco pontos, a custo menor. A automação sozinha reduz custo, mas pouco a recuperação. E a voz funciona: responde em cerca de 2 segundos, com respostas de cerca de 12 — depois que a medição mostrou que o template falado durava minutos e o respondedor passou a respeitar o orçamento que a chamada declara.</aside>
 </section>
 
-<!-- 19 · Trabalhos futuros + obrigado -->
 <section class="dense">
 <p class="kicker">17 · Trabalhos futuros</p>
 <h2 class="headline">Próximos passos — <em>e obrigado</em>.</h2>
@@ -243,10 +224,8 @@
     </div>
   </div>
   <script>
-    // Values that can still change before 03/12, kept in one place. Every element with the
-    // matching class (slides and speaker notes alike) is filled from here at load time.
     const DEFESA = {
-      vozFala: '12,1 s',   // median length of a spoken reply on the voice call (docs/voice-call.md)
+      vozFala: '12,1 s',   // median spoken reply, docs/voice-call.md
     };
     document.querySelectorAll('.v-voz-fala').forEach(el => { el.textContent = DEFESA.vozFala; });
   </script>

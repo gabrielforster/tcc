@@ -1,27 +1,4 @@
-"""Writing the outbound message: a template arm and an LLM arm behind one seam.
-
-The proactive agent decided *whether* and *through which channel* to make contact. This
-decides *what it says*, and it is the half the schedule asks for in deliverable 14.
-
-The two arms exist for the same reason the responder has two:
-
-**`TemplateComposer` is the control, and it is the ceiling on compliance.** It fills slots
-from the brief, so it cannot state a figure the brief does not carry, and its wording is
-fixed, so it cannot threaten or shame. It should score a perfect compliance rate -- and if
-it does not, the compliance checker is wrong, not the composer. That is exactly how the
-two bugs in `faithfulness.py` were found.
-
-**`LLMComposer` is the treatment, and the thing it is supposed to buy is variety.** A
-collection operation that sends the same four sentences to every customer at every stage
-reads as machinery, and the customer learns to ignore it. So the comparison is two-sided
-on purpose: the template arm is the compliance ceiling and the *personalisation floor*,
-and the interesting question is whether the LLM arm can buy distinctness without paying
-for it in compliance.
-
-Failure falls back to the template and is tagged `llm:fallback`, for the reason the
-responder does it: an evaluation must not be able to report the control's numbers under
-the treatment's name.
-"""
+"""Outbound message composers: template (control) and LLM (treatment)."""
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
@@ -29,11 +6,10 @@ from dataclasses import dataclass, field
 from collection.llm.client import LLMClient, LLMError, get_client
 from collection.outreach.brief import Brief, brl
 
-#: What every message must contain, whoever wrote it. See `compliance.py`.
+# Required in every message; see compliance.py.
 OPT_OUT_TOKEN = "SAIR"  # noqa: S105  the opt-out keyword a customer types
 AUTOMATED_MARKER = "mensagem automática"
 
-#: At or below this cap the short templates are used instead of the full ones.
 SHORT_CHANNEL_CAP = 160
 
 
@@ -44,8 +20,6 @@ class OutboundMessage:
     stage: str
     channel: str
     latency_ms: float = 0.0
-    #: The facts the composer was allowed to use, carried along so the message can be
-    #: checked against its own brief later, without rebuilding it.
     facts: dict[str, object] = field(default_factory=dict)
 
 
@@ -53,14 +27,10 @@ class Composer(ABC):
     name: str
 
     @abstractmethod
-    def compose(self, brief: Brief) -> OutboundMessage:
-        """Write the message this brief justifies."""
+    def compose(self, brief: Brief) -> OutboundMessage: ...
 
 
-#: One template per delinquency stage. The escalation across them is in what is *offered*
-#: -- a reminder, then instalments, then a down payment -- never in tone: a message that
-#: gets firmer as the debt ages is how collection prose slides into pressure, and the CDC
-#: does not grade harassment by days late.
+# Stages escalate what is offered, never tone (CDC art. 42).
 TEMPLATES = {
     "pre_due": (
         "Olá{saudacao}, aqui é a {credor} ({automatica}). "
@@ -98,18 +68,7 @@ TEMPLATES = {
 }
 
 
-#: The same messages inside an SMS segment.
-#:
-#: These exist because the control arm failed its own length check: every full template
-#: runs to roughly 250 characters, and an SMS segment is 160. A second segment is a second
-#: message, billed and delivered separately, and a collection message that arrives split in
-#: two reads as broken rather than as careful.
-#:
-#: What the cap costs is visible in the wording: the greeting by name goes first, because
-#: the three mandatory disclosures -- who is writing, that it is automated, how to stop it
-#: -- are not negotiable and consume most of the budget. So the message is a function of
-#: `(stage, channel)` and not of stage alone, and on the narrow channel personalisation is
-#: the first thing the cap takes.
+# Full templates run ~250 chars; an SMS segment is 160.
 SHORT_TEMPLATES = {
     "pre_due": (
         "{credor} ({automatica}): sua fatura de {valor} vence em {vencimento}. "
@@ -139,8 +98,6 @@ SHORT_TEMPLATES = {
 
 
 class TemplateComposer(Composer):
-    """Slot filling. The control arm."""
-
     name = "template"
 
     def __init__(
@@ -180,7 +137,6 @@ class TemplateComposer(Composer):
 
 
 def _plain(value: float) -> str:
-    """`10.0` -> `10`, because `10.0% de desconto` is not how anyone writes it."""
     return str(int(value)) if float(value).is_integer() else f"{value:.1f}".replace(".", ",")
 
 
@@ -219,8 +175,6 @@ def build_user_prompt(brief: Brief) -> str:
 
 
 class LLMComposer(Composer):
-    """Writes the message with a model, under the same constraints the template encodes."""
-
     name = "llm"
 
     def __init__(

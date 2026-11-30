@@ -1,18 +1,8 @@
-"""No serving path may retrieve an internal document, the in-memory ones included.
-
-The pgvector retriever filters on the audience in SQL (tests/test_seed_tenant.py). The
-call server and the chat with no tenant behind it build an in-memory index from
-`knowledge/` instead, and that index has no notion of an audience: it has to be given
-only what a customer may be shown, or an anonymous caller can be read the discount
-ceilings.
-"""
-
 from collection.api import call as call_api
 from collection.api.chat import ChatService
 from collection.config import settings
 from collection.rag.documents import INTERNAL_DOCUMENTS, load_customer_facing, load_directory
 
-#: Questions a customer could ask whose best answer is an internal document.
 PROBES = (
     "qual o desconto maximo que posso conceder?",
     "como comecar a conversa de cobranca por telefone?",
@@ -33,8 +23,6 @@ def test_the_customer_facing_corpus_holds_everything_but_the_internal_documents(
 
 
 class _NoWhisper:
-    """Stands in for Whisper: the call server loads it eagerly, and it is beside the point."""
-
     name = "no-whisper"
 
     def __init__(self, model: str = "small") -> None:

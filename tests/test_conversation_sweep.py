@@ -1,10 +1,3 @@
-"""Closing the threads nothing is tracking any more.
-
-The store's own sweep runs over the sessions one process holds, so it can only close what
-that process opened. These pin the sweep that runs over the record instead: what it
-closes, what it refuses to touch, and that it stays inside one tenant.
-"""
-
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -85,7 +78,6 @@ def test_an_open_thread_with_nothing_said_inside_the_window_is_closed(db):
 def test_a_thread_that_spoke_inside_the_window_is_left_open(db):
     scope = _scope(db)
     now = datetime.now(UTC)
-    # Opened long ago, so only the turn can save it.
     live = _conversation(
         scope,
         opened_at=now - WINDOW - timedelta(hours=5),
@@ -99,8 +91,6 @@ def test_a_thread_that_spoke_inside_the_window_is_left_open(db):
 def test_a_thread_whose_last_turn_is_older_than_the_window_is_closed(db):
     scope = _scope(db)
     now = datetime.now(UTC)
-    # Opened recently in wall-clock terms, but silent since: the last turn decides, not
-    # the opening, or a long thread would be swept while it was still being answered.
     quiet = _conversation(
         scope,
         opened_at=now - WINDOW - timedelta(hours=2),
@@ -112,7 +102,6 @@ def test_a_thread_whose_last_turn_is_older_than_the_window_is_closed(db):
 
 
 def test_an_escalated_thread_is_never_closed_by_the_sweep(db):
-    """A person owns it. Closing it would retire a queue item nobody has answered."""
     scope = _scope(db)
     now = datetime.now(UTC)
     escalated = _conversation(
@@ -152,7 +141,6 @@ def test_the_sweep_does_not_reach_another_tenants_abandoned_thread(db):
 
 
 def test_find_abandoned_reports_without_closing(db):
-    """The dry run an operator gets before letting the sweep write."""
     scope = _scope(db)
     now = datetime.now(UTC)
     abandoned = _conversation(scope, opened_at=now - WINDOW - timedelta(minutes=1))

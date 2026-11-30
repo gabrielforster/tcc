@@ -24,16 +24,10 @@ dependencies = [
     "alembic>=1.13",
     "pgvector>=0.3",
     "boto3>=1.34",
-    # Default, not an extra: the embedding model backs retrieval and memory for every
-    # tenant, and the design accepted its install cost explicitly.
     "sentence-transformers>=3.0",
-    # Already pulled in by sentence-transformers; named here only because uv applies a
-    # source (the CPU-only index below) to direct dependencies, never to transitive ones.
+    # Direct only so the CPU index below applies; uv ignores sources for transitive deps.
     "torch>=2.4",
-    # The API only, not the SDK: the code that names a span or a counter imports this, and
-    # without an SDK installed and configured every call is a no-op. It is what OpenTelemetry
-    # asks of instrumented libraries, it has one dependency (typing-extensions), and the LLM
-    # SDK already pulls it in. Exporting is the `otel` extra's job.
+    # API only: a no-op without the `otel` extra's SDK.
     "opentelemetry-api>=1.45",
 ]
 
@@ -47,12 +41,7 @@ api = [
 rag = ["pypdf>=4.2", "python-docx>=1.1"]
 llm = ["anthropic>=0.40"]
 voice = ["faster-whisper>=1.0"]
-# Exporting telemetry: the SDK, the OTLP/HTTP exporter and the auto-instrumentation. An
-# extra rather than a default because it only matters to a process that has a collector
-# to talk to (OTEL_EXPORTER_OTLP_ENDPOINT); a laptop running the pipeline needs none of it.
-# requests and SQLAlchemy cover the LLM's openai-protocol client and every query; there is
-# no psycopg instrumentation because SQLAlchemy is the only way the code reaches Postgres,
-# and both would draw every query twice.
+# No psycopg instrumentation: SQLAlchemy already traces every query.
 otel = [
     "opentelemetry-sdk>=1.45",
     "opentelemetry-exporter-otlp-proto-http>=1.45",
@@ -85,35 +74,19 @@ line-length = 100
 target-version = "py312"
 
 [tool.ruff.lint]
-# `S` is ruff's port of Bandit, the Python security linter: the first layer of the static
-# analysis described in docs/static-analysis.md. `C90` caps cyclomatic complexity at ruff's
-# default of 10. Every finding either gets fixed or is ignored with its reason written next
-# to the ignore -- here for whole classes of file, inline (`# noqa: Sxxx  <why>`) for a line.
 select = ["E", "F", "I", "UP", "B", "SIM", "S", "C90"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = [
-    # pytest is built on bare `assert`; Bandit flags it only because `python -O` strips
-    # asserts, which nobody runs a test suite under.
     "S101",
-    # Asserting that the servers honour COLLECTION_HOST=0.0.0.0 (what the image sets) names
-    # the all-interfaces address; nothing binds in the test.
     "S104",
-    # Fixture rows: `password_hash="x"` on a test operator is a placeholder, not a secret.
     "S105",
     "S106",
-    # Seeded RNGs that make a test reproducible; nothing cryptographic is generated.
     "S311",
-    # The tests start `sys.executable` and `ffmpeg` with fixed argument lists, no shell.
     "S603",
-    # Teardown loops over a hard-coded tuple of table names; no input reaches the SQL.
     "S608",
 ]
-# The functions over the complexity cap (11 to 22): the FastAPI factories below, which
-# register one handler per route; the live call loop and its benchmark twin, which react to
-# each LiveKit event in turn; and the transcript degrader, one branch per error family.
-# Splitting them is a refactor with its own risk, not part of switching the check on.
-# Listed by file, so a new function anywhere else is held to the cap.
+# Over the complexity cap; listed by file so new functions elsewhere are held to it.
 "src/collection/api/call.py" = ["C901"]
 "src/collection/api/chat.py" = ["C901"]
 "src/collection/api/landing.py" = ["C901"]
@@ -132,10 +105,7 @@ testpaths = ["tests"]
 addopts = "-q"
 markers = ["db: needs Postgres"]
 
-# torch comes in through sentence-transformers, and PyPI's Linux wheel bundles CUDA: about
-# 3 GB of nvidia-* libraries for a CPU-only embedder on a t3 box with no GPU. The CPU index
-# carries the same version without them. Pinned to Linux only, because on macOS the PyPI
-# wheel is already CPU-only and the CPU index is not where those builds live.
+# CPU-only torch on Linux: PyPI's wheel bundles ~3 GB of CUDA.
 [tool.uv.sources]
 torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
 

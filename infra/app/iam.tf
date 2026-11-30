@@ -1,10 +1,3 @@
-# The instance's identity. The containers reach S3 and the deploy script reads SSM with
-# it, through IMDSv2, so the box holds no long-lived keys (S3_ACCESS_KEY/S3_SECRET_KEY stay
-# unset in prod and boto3 falls back to the instance role).
-#
-# Named tcc-app-* and carrying the bootstrap boundary because tcc-ci-apply may create no
-# other kind of role (infra/bootstrap/iam_apply.tf, boundary.tf).
-
 locals {
   permissions_boundary_arn = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/tcc-permissions-boundary"
   param_prefix             = "/tcc/prod"
@@ -20,6 +13,7 @@ data "aws_iam_policy_document" "instance_trust" {
   }
 }
 
+# tcc-ci-apply may only create tcc-app-* roles carrying the bootstrap boundary.
 resource "aws_iam_role" "instance" {
   name                 = "tcc-app-instance"
   description          = "tcc prod EC2 instance: app bucket, /tcc/prod parameters, SSM agent."
@@ -27,14 +21,14 @@ resource "aws_iam_role" "instance" {
   permissions_boundary = local.permissions_boundary_arn
 }
 
-# Session Manager and Run Command: the only way in, since port 22 is closed.
+# Port 22 is closed; SSM is the only way in.
 resource "aws_iam_role_policy_attachment" "ssm_core" {
   role       = aws_iam_role.instance.name
   policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
 }
 
 data "aws_iam_policy_document" "instance" {
-  # HeadBucket (the app checks the bucket on first use) is authorized as ListBucket.
+  # HeadBucket is authorized as ListBucket.
   statement {
     sid       = "AppBucket"
     actions   = ["s3:ListBucket", "s3:GetBucketLocation"]
@@ -47,9 +41,7 @@ data "aws_iam_policy_document" "instance" {
     resources = ["${aws_s3_bucket.app.arn}/*"]
   }
 
-  # deploy.sh renders every parameter under the prefix into /opt/tcc/.env with
-  # `get-parameters-by-path --recursive`; GetParametersByPath is authorized on the path
-  # itself, the single-parameter calls on each parameter.
+  # GetParametersByPath is authorized on the path itself.
   statement {
     sid     = "ProdParameters"
     actions = ["ssm:GetParametersByPath", "ssm:GetParameter", "ssm:GetParameters"]
@@ -59,9 +51,6 @@ data "aws_iam_policy_document" "instance" {
     ]
   }
 
-  # SecureStrings use the AWS-managed aws/ssm key. Its key policy already admits account
-  # principals calling through SSM; stating it here keeps the role self-describing and
-  # keeps working if the parameters move to a customer-managed key.
   statement {
     sid       = "DecryptSecureStrings"
     actions   = ["kms:Decrypt"]

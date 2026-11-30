@@ -1,12 +1,3 @@
-"""The command line, exercised as a caller rather than as an import.
-
-Every command imports its dependencies inside its own body, so `--help` and a package-wide
-import smoke both pass while a command's first statement is a stale import. That is how
-`serve` came to raise `ImportError` on every invocation after the API was rewritten around
-the model registry. These tests run the command bodies -- `serve` with uvicorn stubbed, so
-nothing binds a port -- which is the cheapest thing that would have caught it.
-"""
-
 import pytest
 import uvicorn
 from alembic import command
@@ -22,7 +13,6 @@ runner = CliRunner()
 
 @pytest.fixture
 def served(monkeypatch):
-    """Record what `serve` would have started, instead of starting it."""
     started: list[dict] = []
     monkeypatch.setattr(
         uvicorn, "run", lambda target, **kwargs: started.append({"target": target, **kwargs})
@@ -81,14 +71,12 @@ def test_serve_reports_an_empty_registry_as_nothing_trained(monkeypatch, served)
 
 @pytest.fixture
 def downgrades(monkeypatch):
-    """Record what `db downgrade` would have rolled back, instead of rolling it back."""
     called: list[str] = []
     monkeypatch.setattr(command, "downgrade", lambda config, revision: called.append(revision))
     return called
 
 
 def test_db_downgrade_does_nothing_without_an_answer(downgrades):
-    """The command drops tables on the development database; it must not do that on a typo."""
     result = runner.invoke(app, ["db", "downgrade"], input="n\n")
 
     assert result.exit_code != 0
@@ -118,12 +106,7 @@ def test_db_downgrade_takes_yes_in_advance(downgrades):
 
 @pytest.fixture
 def swept(db, monkeypatch):
-    """`conversations sweep` against the test transaction instead of its own connection.
-
-    The command opens a unit of work of its own, which cannot see rows a rolled-back test
-    transaction holds. Handing it this scope is what lets the body -- the window
-    arithmetic, the dry run, the table -- run over rows a test can set up.
-    """
+    """The command's own unit of work cannot see the rolled-back test transaction."""
     from contextlib import contextmanager
 
     from sqlalchemy.orm import Session
@@ -148,7 +131,6 @@ def swept(db, monkeypatch):
 
 
 def _abandoned(scope, hours: float):
-    """An open thread whose last word was `hours` ago, through its customer."""
     import uuid
     from datetime import UTC, datetime, timedelta
 
@@ -207,7 +189,6 @@ def test_conversations_sweep_leaves_a_live_thread_alone(swept):
 
 
 def _closed(scope, days_ago: float, turns: int = 2):
-    """A closed thread with a transcript, closed `days_ago`."""
     import uuid
     from datetime import UTC, datetime, timedelta
 
@@ -276,7 +257,6 @@ def test_conversations_purge_leaves_a_recently_closed_thread_alone(swept):
 
 
 def _escalated(scope, holder: str = "queue", reason: str = "dispute"):
-    """A thread the agent handed over, waiting for a person."""
     import uuid
     from datetime import UTC, datetime
 

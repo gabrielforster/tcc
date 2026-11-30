@@ -1,10 +1,4 @@
-# tcc-ci-deploy: ship a release without SSH. The deploy job runs one shell script on the
-# instance through SSM Run Command and polls for its result; that is all this role can do.
-#
-# ssm:SendCommand is authorized against both the document and the target instance, so the
-# two statements together mean "only AWS-RunShellScript, only on instances tagged
-# Project=tcc". A command against any other instance, or with any other document (e.g.
-# one that changes IAM or installs software through a different path), is denied.
+# SendCommand is authorized on document and instance: only AWS-RunShellScript, only Project=tcc.
 resource "aws_iam_role" "ci_deploy" {
   name                 = "tcc-ci-deploy"
   description          = "GitHub Actions, environment production: run deploy.sh on the tcc instance via SSM."
@@ -30,8 +24,7 @@ data "aws_iam_policy_document" "ci_deploy" {
     }
   }
 
-  # Reading results has no resource-level permissions in SSM. These calls only return
-  # command output and status, never run anything.
+  # SSM has no resource-level permissions for reading results.
   statement {
     sid = "CommandResults"
     actions = [
@@ -42,8 +35,7 @@ data "aws_iam_policy_document" "ci_deploy" {
     resources = ["*"]
   }
 
-  # Lets the job resolve "the instance tagged Name=tcc-prod" to an id instead of the id
-  # being copied into a repo variable that goes stale when the instance is replaced.
+  # Resolves the instance by tag, so no instance id goes stale in a repo variable.
   statement {
     sid       = "FindInstance"
     actions   = ["ec2:DescribeInstances"]

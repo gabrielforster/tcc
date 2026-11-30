@@ -1,11 +1,4 @@
-"""Re-check a run's contact log against the rules, without asking the rules engine.
-
-The simulator obeys `ContactPolicy`; this module does not import it. Each rule is derived
-again from the log and the numbers in docs/collection-rules.md, so a bug in the policy --
-or in how the simulator feeds it history -- shows up here as a violation instead of being
-agreed with. A violation count that is not zero in any arm fails the experiment, which is
-why the tests assert it and the report prints it.
-"""
+"""Re-check a run's contact log against the rules, without asking the rules engine."""
 
 from collections import defaultdict
 from datetime import timedelta

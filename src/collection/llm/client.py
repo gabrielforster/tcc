@@ -1,24 +1,4 @@
-"""Talking to a language model, behind an interface so the provider stays replaceable.
-
-Four implementations, each with a job:
-
-* `AnthropicClient` is the hosted one. The SDK is imported lazily and the extra is
-  optional, so a fresh clone, CI and every test still run without an API key -- the same
-  discipline `SentenceTransformerEmbedder` follows for torch.
-* `OpenAICompatibleClient` speaks the `/chat/completions` protocol that Ollama, vLLM, Groq
-  and OpenRouter all share, so a local model is a base URL rather than a new dependency. It
-  is registered as `openai` after the protocol, not after any one server, because the same
-  class reaches every one of them.
-* `ScriptedClient` returns canned text. Tests need the responder's *behaviour* (prompt
-  assembly, citation parsing, refusal handling), not a network call, and a test that
-  depends on a live model is a test that fails for reasons unrelated to the code.
-* `EchoClient` quotes the context back. It is the degenerate generator: useful when
-  debugging whether a bad answer came from retrieval or from generation.
-
-`LLMError` wraps every provider failure. The responsive agent must be able to fall back to
-the template responder when generation fails, and it cannot do that if each provider
-raises its own exception type.
-"""
+"""LLM clients behind one interface; every provider failure is raised as `LLMError`."""
 
 import os
 import time
@@ -50,19 +30,10 @@ class LLMClient(ABC):
     model: str
 
     @abstractmethod
-    def complete(self, system: str, user: str) -> Completion:
-        """Answer `user` under the instructions in `system`."""
+    def complete(self, system: str, user: str) -> Completion: ...
 
 
 class AnthropicClient(LLMClient):
-    """Claude, via the official SDK.
-
-    `max_tokens` is deliberately small. A collection reply that runs past a few sentences
-    is already a bad reply -- the customer reads it on a phone, in a WhatsApp bubble --
-    and a tight budget also caps the cost per contact, which is one of the operational
-    indicators the evaluation reports.
-    """
-
     name = "anthropic"
 
     def __init__(
@@ -73,9 +44,7 @@ class AnthropicClient(LLMClient):
     ) -> None:
         self.model = model or settings.llm_model
         self.max_tokens = max_tokens
-        # No `temperature`: the anthropic SDK 1.x removed the sampling parameters (passing
-        # one is a TypeError) and current models reject non-default values. Reproducibility
-        # comes from the grounded prompt and the faithfulness check, not from sampling.
+        # No temperature: SDK 1.x removed it and current models reject non-defaults.
         self.timeout = timeout
         self._client = None
 
@@ -124,13 +93,6 @@ class AnthropicClient(LLMClient):
 
 @dataclass
 class ScriptedClient(LLMClient):
-    """Returns prepared replies in order, and records what it was asked.
-
-    The recorded prompts are the point: asserting that the context block actually carried
-    the retrieved passages is what proves the responder grounds its prompt, and no live
-    model is needed to check it.
-    """
-
     replies: list[str] = field(default_factory=list)
     name: str = "scripted"
     model: str = "scripted"
@@ -144,8 +106,6 @@ class ScriptedClient(LLMClient):
 
 
 class EchoClient(LLMClient):
-    """Returns the context verbatim: generation reduced to a pass-through."""
-
     name = "echo"
     model = "echo"
 
@@ -154,22 +114,7 @@ class EchoClient(LLMClient):
 
 
 class OpenAICompatibleClient(LLMClient):
-    """Any server that speaks the OpenAI `/chat/completions` protocol.
-
-    It exists so the LLM arms can run with no account at all: `make ollama` serves a small
-    model on this machine, and the comparisons that waited on an Anthropic key run against
-    it. The same class reaches Groq, OpenRouter or vLLM by changing `LLM_BASE_URL` and
-    setting `LLM_API_KEY`; a local server needs no key, so none is sent when it is empty.
-
-    Plain `requests` rather than the OpenAI SDK: one POST and one JSON shape do not justify
-    a dependency, and the session is injectable so the tests never open a socket.
-
-    The timeout is longer than the Anthropic client's, and that is not leniency. A small
-    model on a CPU takes tens of seconds per reply; cutting it off at 20 s would turn a
-    slow answer into a fallback and report the template's behaviour as the model's. The
-    latency is measured and published instead, against the same 5 s budget.
-    """
-
+    # Longer timeout than Anthropic: a CPU-bound local model takes tens of seconds.
     name = "openai"
 
     def __init__(
@@ -185,8 +130,6 @@ class OpenAICompatibleClient(LLMClient):
         self.model = model or settings.llm_model
         self.base_url = (base_url or settings.llm_base_url).rstrip("/")
         self.api_key = api_key if api_key is not None else settings.llm_api_key
-        # Same reasons as AnthropicClient: a short reply is a good reply, and the
-        # evaluation must be reproducible.
         self.max_tokens = max_tokens
         self.temperature = temperature
         self.timeout = timeout if timeout is not None else settings.llm_timeout
@@ -252,18 +195,12 @@ CLIENTS: dict[str, type[LLMClient]] = {
 
 
 def stamp() -> str:
-    """The provenance line a report prints when an LLM arm ran: date, provider, model."""
     from datetime import date
 
     return f"> **LLM arm measured {date.today().isoformat()} against {describe()}.**"
 
 
 def describe() -> str:
-    """Which provider and model an LLM arm ran against, for the reports to name.
-
-    A comparison that says "llm" without a model id ages into a false claim the moment
-    the model changes, so every generated report stamps this next to its date.
-    """
     if settings.llm_provider == "openai":
         return f"`openai` ({settings.llm_base_url}) · `{settings.llm_model}`"
     return f"`{settings.llm_provider}` · `{settings.llm_model}`"

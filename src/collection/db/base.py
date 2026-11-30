@@ -1,9 +1,4 @@
-"""Declarative base and the tenant mixin.
-
-Every tenant-owned table inherits `TenantScoped`, so the isolation column is declared once
-and cannot be forgotten on a new table: a row without a tenant is a schema error, not a
-runtime surprise. The `tenants` table itself arrives with the first model.
-"""
+"""Declarative base and the tenant mixin."""
 
 import uuid
 

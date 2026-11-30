@@ -4,10 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Chamada de voz · Cobrança assistida</title>
-<!-- The LiveKit browser SDK, pinned to one exact version and checked against its hash, so
-     a new release or a tampered CDN file cannot change what this page runs. Only the
-     page's code comes from the CDN; the call's audio goes browser -> the self-hosted
-     LiveKit server -> the agent, never to a third party. -->
 <script src="https://cdn.jsdelivr.net/npm/livekit-client@2.23.0/dist/livekit-client.umd.js"
         integrity="sha384-HkA7rQNo8H04l1p4zoXX1Cy+h9YoYp8LvKt4vfMFhv4KFk07UkrNwIUnyBum8Pw6"
         crossorigin="anonymous"></script>
@@ -70,16 +66,7 @@
 const $ = (id) => document.getElementById(id);
 let room = null;
 
-// ------------------------------------------------------------------ network check
-// Browsers cannot open a raw UDP socket, so "is UDP blocked?" is asked the only way a page
-// can: by trying WebRTC against our own LiveKit with the SDK's connection checks. First
-// the signalling WebSocket, then the direct media path (UDP, which LiveKit prefers, or its
-// ICE/TCP port), and only if that fails, the TURN relay over TLS on 443 -- the path that
-// survives a network which allows nothing but HTTPS. Each check is bounded, so a silently
-// dropping firewall ends in a verdict rather than a spinner.
-//
-// Each media check is a real `room.connect`, which waits for the peer connection to
-// form, so a pass means media can flow -- not merely that signalling answered.
+// Browsers cannot probe UDP directly, so try WebSocket, then direct WebRTC, then TURN/TLS.
 const CHECK_TIMEOUT_MS = 20000;
 
 const MESSAGES = {
@@ -101,7 +88,6 @@ function passed(info) {
 }
 
 function report(outcome) {
-  // Best effort: a lost report must never get in the way of the call.
   fetch("/call/check/result", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ outcome }), keepalive: true,
@@ -147,8 +133,6 @@ function verdict(outcome, { turn } = {}) {
   $("call").disabled = !ready;
   state(ready ? "Pronto para ligar." : "Chamada indisponível nesta rede.", "");
   if (outcome === "blocked" && !turn) {
-    // Local development has no TURN server; say so, so the warning is not misread as a
-    // verdict on the network when there was only one path to try.
     const box = showNetwork(outcome, '<p><small>Este servidor não tem retransmissão TURN configurada, então só a conexão direta foi testada.</small></p>');
     offerRetry(box, { anyway: true });
   } else if (outcome === "blocked" || outcome === "signal_failed") {
@@ -183,18 +167,14 @@ async function networkCheck() {
     if (passed(await withTimeout(check.checkWebRTC(), CHECK_TIMEOUT_MS))) {
       return verdict("direct_ok", creds);
     }
-    // Relay only, through the TURN server LiveKit advertises; skipped (and so not a pass)
-    // when the server advertises none.
     if (creds.turn && passed(await withTimeout(check.checkTURN(), CHECK_TIMEOUT_MS))) {
       return verdict("turn_tls_ok", creds);
     }
   } catch {
-    // A check that throws instead of failing is still a path that did not connect.
   }
   return verdict("blocked", creds);
 }
 
-// ------------------------------------------------------------------ the call
 function bubble(role, text) {
   const div = document.createElement("div");
   div.className = "turn " + role;

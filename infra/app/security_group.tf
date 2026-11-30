@@ -1,5 +1,4 @@
-# Only what the public needs to reach. There is no port 22: shells and deploys go through
-# SSM (Session Manager / Run Command), which works over the instance's outbound HTTPS.
+# No port 22: shells and deploys go through SSM.
 resource "aws_security_group" "app" {
   name        = "tcc-prod"
   description = "tcc prod: web, LiveKit WebRTC and TURN. No SSH."
@@ -11,8 +10,6 @@ resource "aws_security_group" "app" {
 }
 
 locals {
-  # Everything is open to the world on purpose: it is a public web app and a public WebRTC
-  # endpoint, so there is no smaller source range to name.
   ingress_rules = {
     http = {
       description = "HTTP: ACME HTTP-01 challenge and redirect to HTTPS (Caddy)"
@@ -68,9 +65,7 @@ resource "aws_vpc_security_group_ingress_rule" "public" {
   }
 }
 
-# Unrestricted egress: the box pulls images from GHCR, packages from Ubuntu/Docker mirrors,
-# calls the LLM provider, reaches SSM/S3 endpoints and relays WebRTC media to arbitrary
-# peers. A narrower list would break the last one by construction (Trivy AVD-AWS-0104).
+# WebRTC relays media to arbitrary peers, so egress cannot be narrowed.
 #trivy:ignore:AVD-AWS-0104
 resource "aws_vpc_security_group_egress_rule" "all" {
   security_group_id = aws_security_group.app.id

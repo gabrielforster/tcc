@@ -1,11 +1,3 @@
-"""Predictive module.
-
-These tests are about the evaluation protocol, not about model quality: whether the test
-split stays untouched until the end, whether preprocessing is fitted inside each fold, and
-whether the champion is chosen on the metric we said it would be. Those are the properties
-that make a reported number trustworthy, and the ones most likely to break silently.
-"""
-
 import numpy as np
 import pytest
 from sklearn.linear_model import LogisticRegression
@@ -18,11 +10,9 @@ from collection.models.train import _best_threshold, fit_task
 
 @pytest.fixture(scope="module")
 def tables(dataset, tenant_id):
-    """The anonymized frames, in memory: training needs no directory and no services."""
     return anonymize(dataset, tenant=tenant_id)
 
 
-# ------------------------------------------------------------------------------ metrics
 def test_score_reports_every_metric_the_schedule_asks_for():
     y_true = np.array([0, 0, 1, 1, 0, 1])
     y_proba = np.array([0.1, 0.2, 0.9, 0.7, 0.4, 0.8])
@@ -34,7 +24,6 @@ def test_score_reports_every_metric_the_schedule_asks_for():
 
 
 def test_majority_baseline_scores_high_accuracy_and_useless_ranking():
-    """The number that stops a 90% accuracy from being mistaken for a good model."""
     y_true = np.array([0] * 90 + [1] * 10)
     baseline = baseline_scores(y_true)
     assert baseline["accuracy"] == pytest.approx(0.90)
@@ -44,14 +33,12 @@ def test_majority_baseline_scores_high_accuracy_and_useless_ranking():
 
 def test_threshold_search_prefers_a_threshold_that_beats_the_default():
     y_true = np.array([0] * 80 + [1] * 20)
-    # Positives score higher, but all probabilities sit below 0.5.
     y_proba = np.concatenate([np.full(80, 0.05), np.full(20, 0.35)])
     threshold = _best_threshold(y_true, y_proba)
     assert threshold < 0.5
     assert score(y_true, y_proba, threshold).f1 > score(y_true, y_proba, 0.5).f1
 
 
-# --------------------------------------------------------------------------- candidates
 def test_the_grid_covers_both_imbalance_strategies_and_a_baseline(dataset, tables):
     from collection.features.build import build_splits
 
@@ -62,7 +49,6 @@ def test_the_grid_covers_both_imbalance_strategies_and_a_baseline(dataset, table
 
 
 def test_smote_candidates_resample_inside_the_pipeline(dataset, tables):
-    """SMOTE must be a pipeline step, so it only ever sees training folds."""
     from collection.features.build import build_splits
     from collection.models.candidates import build_pipeline
 
@@ -83,7 +69,6 @@ def test_every_candidate_fits_preprocessing_inside_the_pipeline(dataset, tables)
         assert "preprocess" in steps, candidate.name
 
 
-# ------------------------------------------------------------------------------ protocol
 @pytest.fixture(scope="module")
 def trained():
     return None
@@ -110,7 +95,6 @@ def test_the_champion_beats_the_majority_baseline_on_ranking(tables):
 
 
 def test_a_model_fitted_on_the_training_split_never_sees_test_rows(tables):
-    """The test split must not appear in what the champion was fitted on."""
     from collection.features.build import build_splits
 
     splits = build_splits("default", tables)

@@ -1,19 +1,9 @@
 /**
- * Embeddable collection chat widget.
+ * Embeddable collection chat widget. No dependencies; renders in a shadow root.
  *
  *   <script src="https://host/chat/widget.js" data-api="https://host" defer></script>
  *
- * One file, no build step and no dependencies. That is a deliberate constraint: this gets
- * pasted into someone else's page, and a widget that needs a bundler, a framework or a
- * version of React that disagrees with the host's is a widget that does not get embedded.
- *
- * Everything renders inside a shadow root, so the host page's CSS cannot reach in and the
- * widget's cannot leak out. Embedded widgets that skip this are the ones that look fine in
- * the demo and break on the first real site with a global `button { }` rule.
- *
- * Identity: `data-token` carries a token the host application minted on its own backend.
- * Without one the conversation is anonymous, which still answers anything in the knowledge
- * base. The widget never sees a secret and cannot mint a token itself.
+ * Optional `data-token`: an identity token minted by the host's backend.
  */
 (function () {
   "use strict";
@@ -58,8 +48,6 @@
     retryThread: "Tentar de novo",
   };
 
-  // What each rung means to the customer. The tick is drawn from the status the server
-  // last confirmed, never from a timer: a tick nobody reported would be a made-up receipt.
   var TICK_LABEL = {
     enviada: "Enviada",
     entregue: "Entregue",
@@ -122,7 +110,6 @@
     "letter-spacing:.5px;padding:5px 12px;border-radius:10px}",
     ".msg{max-width:84%;padding:10px 12px 7px;font-size:14px;line-height:1.45;",
     "white-space:pre-wrap;word-wrap:break-word}",
-    // The viewer is the customer, so their own messages sit on the right, as in any chat app.
     ".msg.customer{background:#d4ede0;align-self:flex-end;border-radius:14px 14px 4px 14px}",
     ".msg.agent{background:#fff;align-self:flex-start;border-radius:14px 14px 14px 4px}",
     ".msg.system{align-self:center;background:#fdf2c7;border:1px solid #f0d98a;font-size:12px;",
@@ -259,9 +246,6 @@
     note.textContent = "";
   }
 
-  // ------------------------------------------------------------ delivery reporting
-  // Nothing here guesses. A tick moves only when the server has answered a report, so it
-  // says "the server was told", which is as much as this system can honestly claim.
   var inView = [];
   var observer = null;
   if (typeof IntersectionObserver === "function") {
@@ -293,7 +277,7 @@
 
   function report(item, status) {
     if (RANK[status] <= RANK[item.status] || !sessionId) return item.chain;
-    // One report at a time per message, so `lida` cannot overtake `entregue` on the wire.
+    // Serialised so `lida` cannot overtake `entregue`.
     item.chain = item.chain.then(function () {
       if (RANK[status] <= RANK[item.status]) return null;
       return request(
@@ -311,9 +295,7 @@
             drawTick(item);
           }
         },
-        function () {
-          // The report did not land, so the tick stays where the server last put it.
-        }
+        function () {}
       );
     });
     return item.chain;
@@ -337,17 +319,11 @@
     metaRow.appendChild(item.tick);
     drawTick(item);
     bubble.__delivery = item;
-    // Rendering is what `entregue` claims.
     report(item, "entregue");
     if (observer) observer.observe(bubble);
   }
 
-  /**
-   * Every message is inserted as a text node, never as HTML.
-   *
-   * The reply is generated text that quotes a knowledge base. Treating it as markup would
-   * hand whoever can influence either one a script tag on the host's page.
-   */
+  // Text nodes only: replies are generated and must never be parsed as HTML.
   function append(role, text, citations, deliveryId) {
     var bubble = el("div", "msg " + role);
     if (role === "system") {
@@ -361,8 +337,7 @@
     }
     var body = el("div");
     bubble.appendChild(body);
-    // The backend writes the sources into the text and also returns them as `citations`.
-    // The structured list wins: it is shown once, as the caption, so drop the text's copy.
+    // Sources also arrive as `citations`; drop the copy embedded in the text.
     if (citations && citations.length) text = text.replace(/\s*\n\s*Fonte:[^\n]*$/, "");
     body.appendChild(document.createTextNode(text));
     if (citations && citations.length) {
@@ -383,11 +358,6 @@
     log.scrollTop = log.scrollHeight;
   }
 
-  /**
-   * The read-back. When a spoken figure needs confirming, this is the thing the customer
-   * must not scroll past: a bordered card at the top of the reply, with the two answers
-   * one tap away. The text after the question mark is the ordinary answer.
-   */
   function appendConfirmation(text, citations, deliveryId) {
     var cut = text.indexOf(CONFIRM_MARKER);
     var readBack = cut < 0 ? text : text.slice(0, cut + CONFIRM_MARKER.length);
@@ -481,8 +451,6 @@
     push(line);
   }
 
-  // Like a messaging app: the mic until there is something to send, then the send button.
-  // With no mic available the send button is always the one shown.
   function syncActions() {
     var typed = input.value.trim().length > 0;
     sendButton.hidden = micAvailable && !typed;
@@ -535,12 +503,6 @@
     })
       .then(function (body) {
         sessionId = body.session_id;
-        // The thread is drawn from the transcript rather than from `greeting`, because
-        // the greeting is not the whole thread: a message the system scheduled for this
-        // customer is already waiting in it, and rendering one string could only ever
-        // show the first turn. The greeting is in the transcript too, so it is not drawn
-        // twice. (This does not survive a page reload -- the session id lives in this
-        // closure and nothing persists it, so a reload opens a new session.)
         return loadThread(body);
       })
       .then(function () {
@@ -556,17 +518,7 @@
       });
   }
 
-  /**
-   * Fetch the thread and draw it; on failure, say so and offer to try again.
-   *
-   * The fallback is not cosmetic. `open()` has already drained the customer's mailbox, so
-   * a seeded message exists *only* in this response -- the transcript is the message, not
-   * a convenience view of it. Failing quietly would leave a thread that looks ordinary and
-   * empty while a collection message has been delivered to the session and lost on the way
-   * to the screen; the customer's next turn would then mark it `respondida` in the audit
-   * trail. The notice makes the gap visible and the retry re-fetches the same session, so
-   * a message that is still on the server comes back.
-   */
+  // open() already drained the mailbox, so a failed fetch must be visible and retryable.
   function loadThread(opened) {
     return request("/chat/sessions/" + encodeURIComponent(sessionId), {
       method: "GET",
@@ -590,11 +542,9 @@
     );
   }
 
-  /** Draw a thread from scratch: every turn the server has, in order. */
   function render(turns) {
     log.innerHTML = "";
     dateChipShown = false;
-    // Bubbles just removed must not keep reporting that they are on screen.
     inView.length = 0;
     turns.forEach(function (turn) {
       if (turn.role !== "agent" && turn.role !== "customer") return;
@@ -680,9 +630,6 @@
     return bubble;
   }
 
-  // ------------------------------------------------------------------- recording
-  // Hold to record. The mic is shown only when the browser can actually record, and is
-  // removed, with the reason on screen, the moment it turns out it cannot.
   function disableMic(reason) {
     micAvailable = false;
     syncActions();
@@ -724,7 +671,6 @@
       .then(function (stream) {
         starting = false;
         if (releasedEarly) {
-          // Let go while the permission prompt was open: nothing was recorded.
           stopTracks(stream);
           return;
         }

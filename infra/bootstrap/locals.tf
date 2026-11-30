@@ -1,9 +1,7 @@
 locals {
   account_id = data.aws_caller_identity.current.account_id
 
-  # Everything infra/app names starts with this prefix. The CI roles' IAM and S3 permissions
-  # are scoped to it, so a resource outside it is out of CI's reach even if the HCL asks
-  # for it -- a reviewer does not have to catch that in a plan.
+  # CI's IAM and S3 permissions are scoped to this prefix.
   app_prefix = "tcc-app"
 
   app_bucket_arn  = "arn:aws:s3:::${local.app_prefix}-*"

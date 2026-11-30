@@ -1,11 +1,3 @@
-"""Collection rules.
-
-Two kinds of rule are tested differently on purpose. The legal ones (permitted hours,
-opt-out, frequency ceiling) are asserted as absolutes — they are not ours to trade off
-against effectiveness. The empirical ones (attempt cap, cooldown) are asserted as
-configurable defaults, because they are exactly what the controlled experiment varies.
-"""
-
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -27,11 +19,9 @@ SAO_PAULO = ZoneInfo("America/Sao_Paulo")
 
 
 def local(year=2026, month=9, day=10, hour=10, minute=0) -> datetime:
-    """A Thursday at 10:00 local time, comfortably inside the permitted window."""
     return datetime(year, month, day, hour, minute, tzinfo=SAO_PAULO)
 
 
-# ------------------------------------------------------------------- permitted hours
 def test_contact_is_allowed_during_weekday_business_hours():
     assert ContactWindow().allows(local(hour=10))
     assert ContactWindow().allows(local(hour=19, minute=59))
@@ -59,7 +49,6 @@ def test_saturday_closes_early_and_sunday_is_closed():
 
 
 def test_holidays_are_injected_rather_than_assumed():
-    """The relevant holiday set is municipal as well as national."""
     window = ContactWindow(holidays=frozenset({local().date()}))
     assert not window.allows(local(hour=10))
 
@@ -98,7 +87,6 @@ def test_no_opening_within_the_horizon_is_reported_as_none_not_a_guess():
     assert ContactWindow(holidays=closed).next_opening(start, horizon_days=30) is None
 
 
-# -------------------------------------------------------------------- legal blocks
 def test_an_opted_out_customer_is_never_contacted():
     decision = ContactPolicy().evaluate(ContactHistory(opted_out=True), local())
     assert not decision
@@ -123,7 +111,6 @@ def test_contact_outside_permitted_hours_reports_when_it_becomes_allowed():
     assert decision.retry_at.hour == 8
 
 
-# ---------------------------------------------------------------- empirical limits
 def test_the_attempt_cap_stops_contact_once_returns_have_collapsed():
     policy = ContactPolicy(max_attempts=4)
     assert policy.evaluate(ContactHistory(attempts=3), local())
@@ -149,7 +136,6 @@ def test_the_cooldown_spreads_attempts_rather_than_stacking_them():
 
 
 def test_a_promise_to_pay_pauses_contact():
-    """Chasing someone who just committed to a date is how the commitment is lost."""
     policy = ContactPolicy(promise_grace_days=5)
     promised = ContactHistory(promised_at=local() - timedelta(days=2))
     decision = policy.evaluate(promised, local())
@@ -161,18 +147,14 @@ def test_a_promise_to_pay_pauses_contact():
 
 
 def test_legal_blocks_are_reported_before_empirical_ones():
-    """An opted-out customer is refused for being opted out, not for the attempt count."""
     history = ContactHistory(opted_out=True, attempts=99, contacts_this_week=99)
     assert ContactPolicy().evaluate(history, local()).reason is DenialReason.OPTED_OUT
 
 
-# ------------------------------------------------------------------ expected value
 def test_the_response_rate_curve_matches_the_measured_data():
     assert response_rate_for_attempt(1) == pytest.approx(0.130)
     assert response_rate_for_attempt(6) == pytest.approx(0.055)
-    # Beyond the measured range the last observed value is carried, not extrapolated down.
     assert response_rate_for_attempt(9) == pytest.approx(0.055)
-    # A first contact has no earlier attempt; it is attempt one, not an error.
     assert response_rate_for_attempt(0) == response_rate_for_attempt(1)
 
 
@@ -189,7 +171,6 @@ def test_an_expensive_channel_needs_a_larger_debt_to_be_worth_it():
     assert policy.expected_value(1, "chat", 5.0) > 0
 
 
-# -------------------------------------------------------------------- the agent
 def _event(days_late: int = 12, amount: float = 1250.0, customer: str = "cus_1") -> Event:
     return Event(
         type=EventType.OVERDUE_DETECTED,
@@ -216,7 +197,6 @@ def test_a_deeply_overdue_receivable_escalates_to_the_phone():
 
 
 def test_a_blocked_contact_produces_a_record_rather_than_silence():
-    """A customer never contacted must still have a record explaining why."""
     agent = ProactiveAgent(
         history=lambda customer, invoice: ContactHistory(opted_out=True), clock=local
     )
@@ -246,7 +226,5 @@ def test_every_produced_event_keeps_the_causal_link():
 
 
 def test_every_delivery_channel_has_a_cost():
-    # `ContactPolicy` falls back to chat's price for a channel it does not know, so a
-    # missing key would not fail: a voice contact would be costed at R$0.12 instead of
-    # R$1.40 and the cost-per-contact comparison would be silently wrong.
+    # `ContactPolicy` falls back to chat's price, so a missing key would not fail.
     assert set(CHANNEL_COST) == DELIVERY_CHANNELS

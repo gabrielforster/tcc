@@ -1,11 +1,3 @@
-"""The tenant boundary: what the guard refuses, and what it lets through.
-
-The two probe models below exist only here. A guard that is only ever proved against the
-one table that happens to exist today proves very little, and adding a speculative
-production table to test with would be worse: these are mapped, migrated into the test
-transaction and rolled back with it.
-"""
-
 import uuid
 
 import pytest
@@ -36,8 +28,7 @@ class ScopedNote(TenantScoped, Base):
     body: Mapped[str] = mapped_column(String(50))
 
 
-#: Derived from the registry, not written by hand: a table added later without a scope
-#: becomes a failing case here rather than a silent hole.
+# Derived from the registry so a new table without a scope fails here.
 TENANT_SCOPED_MAPPERS = [
     mapper
     for mapper in Base.registry.mappers
@@ -47,7 +38,6 @@ TENANT_SCOPED_MAPPERS = [
 
 @pytest.fixture
 def probes(db):
-    """The probe tables, created inside the test transaction and rolled back with it."""
     bind = db.get_bind()
     ScopedProbe.__table__.create(bind)
     ScopedNote.__table__.create(bind)
@@ -62,7 +52,6 @@ def _tenant(db, slug: str) -> Tenant:
 
 
 def _seeded(db) -> tuple[Tenant, Tenant, dict[str, uuid.UUID]]:
-    """Two tenants, each with one probe and one note of its own."""
     tenants = {slug: _tenant(db, slug) for slug in ("one", "other")}
     probe_ids: dict[str, uuid.UUID] = {}
     for slug, tenant in tenants.items():
@@ -84,13 +73,11 @@ def _unbind(db) -> None:
 
 
 def test_the_probe_models_are_among_the_tenant_scoped_mappers():
-    """Guards the guard: the parametrised test below must have cases to run."""
     assert {ScopedProbe, ScopedNote} <= {mapper.class_ for mapper in TENANT_SCOPED_MAPPERS}
 
 
 @pytest.mark.parametrize("mapper", TENANT_SCOPED_MAPPERS, ids=lambda m: m.class_.__name__)
 def test_every_tenant_scoped_mapper_declares_the_mixin(mapper):
-    """The injected predicate hangs off `TenantScoped`; a hand-rolled column would miss it."""
     assert issubclass(mapper.class_, TenantScoped)
 
 
@@ -103,7 +90,6 @@ def test_every_tenant_scoped_mapper_is_unreachable_without_a_tenant(db, mapper):
 
 @pytest.mark.db
 def test_a_table_without_a_tenant_column_is_readable_without_a_tenant(db):
-    """The guard refuses what is scoped, not everything: `tenants` is the one it hangs off."""
     db.execute(select(Tenant)).all()
 
 
@@ -148,7 +134,6 @@ def test_select_through_a_scope_returns_only_that_tenants_rows(db, probes):
 
 @pytest.mark.db
 def test_a_hand_written_select_on_a_bound_session_still_sees_one_tenant(db, probes):
-    """The predicate is injected, not assumed: there is no spelling that reads across."""
     one, other = _tenant(db, "one"), _tenant(db, "other")
     TenantScope(db, one.id).add(ScopedProbe(label="mine"))
     db.flush()
@@ -223,7 +208,6 @@ def test_add_stamps_the_bound_tenant_on_an_unstamped_object(db, probes):
 
 @pytest.mark.db
 def test_a_scoped_row_cannot_be_flushed_without_a_tenant_bound(db, probes):
-    """The write side of the same boundary: `session.add` is not a way around the scope."""
     tenant = _tenant(db, "direct")
     _unbind(db)
     db.add(ScopedProbe(label="smuggled", tenant_id=tenant.id))
@@ -302,7 +286,6 @@ def test_the_platform_scope_may_read_tenants_without_a_tenant_bound(db, monkeypa
 
 @pytest.mark.db
 def test_the_platform_scope_is_never_the_default(db, probes, monkeypatch):
-    """The exception has to be asked for: a plain unit of work still refuses a scoped read."""
     _bind_unit_of_work_to(db, monkeypatch)
 
     with unit_of_work() as session:
@@ -312,7 +295,6 @@ def test_the_platform_scope_is_never_the_default(db, probes, monkeypatch):
 
 
 def _bind_unit_of_work_to(db, monkeypatch) -> None:
-    """Point `unit_of_work` at the test transaction, so its commit is still rolled back."""
     factory = sessionmaker(
         bind=db.get_bind(), class_=Session, join_transaction_mode="create_savepoint"
     )
@@ -321,7 +303,6 @@ def _bind_unit_of_work_to(db, monkeypatch) -> None:
 
 @pytest.mark.db
 def test_an_orm_insert_naming_another_tenant_is_refused(db, probes):
-    """A predicate narrows a WHERE; it says nothing about what a statement writes."""
     one, other, _ = _seeded(db)
     TenantScope(db, one.id)
 
@@ -400,7 +381,6 @@ def test_moving_a_persistent_row_to_another_tenant_is_refused(db, probes):
 
 @pytest.mark.db
 def test_a_platform_session_cannot_be_narrowed_to_a_tenant(db, probes):
-    """A scope over a platform session would look narrow and read everything."""
     one, _other, _ = _seeded(db)
     bind_tenant(db, None, platform=True)
 
@@ -420,8 +400,6 @@ def test_a_tenant_session_cannot_be_raised_to_the_platform_scope(db, probes):
 @pytest.mark.db
 def test_a_join_to_a_scoped_entity_stays_in_one_tenant(db, probes):
     one, other, probe_ids = _seeded(db)
-    # Attached to this tenant's probe but owned by the other one, so only the join side
-    # can tell them apart. Written through the Core gap below, which is the only way in.
     db.execute(
         ScopedNote.__table__.insert().values(
             id=uuid.uuid4(), probe_id=probe_ids["one"], body="smuggled", tenant_id=other.id
@@ -458,12 +436,7 @@ def test_a_cte_stays_in_one_tenant(db, probes):
 
 @pytest.mark.db
 def test_a_core_statement_naming_the_table_is_not_guarded(db, probes):
-    """A known gap, pinned so it is visible rather than assumed.
-
-    The guard sees mapped classes. A statement built against `Model.__table__` is not an
-    ORM statement, so it is neither refused on an unbound session nor filtered on a bound
-    one. This test fails the day that changes, which is the point.
-    """
+    """Known gap: a Core statement against `Model.__table__` bypasses the guard."""
     _seeded(db)
 
     labels = db.scalars(select(ScopedProbe.__table__.c.label)).all()
@@ -493,7 +466,6 @@ def test_a_unit_of_work_cannot_ask_for_a_tenant_and_the_platform_at_once(db, pro
 
 @pytest.mark.db
 def test_an_insert_from_a_select_is_refused(db, probes):
-    """Its values are a query, so the tenant it writes cannot be read off the statement."""
     one, other, _ = _seeded(db)
     TenantScope(db, one.id)
 
@@ -508,7 +480,6 @@ def test_an_insert_from_a_select_is_refused(db, probes):
 
 @pytest.mark.db
 def test_an_upsert_is_refused(db, probes):
-    """Its SET clause rewrites whatever row it collides with, ours or not."""
     one, other, probe_ids = _seeded(db)
     TenantScope(db, one.id)
 
@@ -595,7 +566,6 @@ def test_returning_does_not_change_what_a_write_may_do(db, probes):
 
 @pytest.mark.db
 def test_a_written_value_that_is_an_expression_is_refused(db, probes):
-    """It cannot be read off the statement, and "cannot prove" is refused."""
     one, other, _ = _seeded(db)
     TenantScope(db, one.id)
     theirs = select(Tenant.id).where(Tenant.id == other.id).scalar_subquery()
@@ -623,7 +593,6 @@ def test_no_synchronize_strategy_lets_a_write_leave_the_tenant(db, probes, strat
 
 @pytest.mark.db
 def test_a_write_hidden_in_a_cte_is_refused(db, probes):
-    """Postgres runs `WITH w AS (INSERT ...) SELECT`; it reaches the listener as a Select."""
     one, other, _ = _seeded(db)
     TenantScope(db, one.id)
     smuggled = (
@@ -661,16 +630,7 @@ def test_an_update_or_delete_hidden_in_a_cte_is_refused(db, probes, dml):
 
 @pytest.mark.db
 def test_the_select_inside_an_insert_is_scoped_too(db, probes):
-    """What the `is_insert` skip broke, pinned: do not add one back to the early return.
-
-    An INSERT carries no rows of its own, so skipping the predicate injection for it looks
-    free. It is not: the INSERT can carry a SELECT, and an unscoped SELECT reads every
-    tenant. Here the subquery picks the last label in descending order, which is the other
-    tenant's unless the predicate reached it.
-
-    That last sentence is the whole test: it depends on `_seeded` labelling the probes so
-    that the other tenant's sorts after this one's. Rename them and this passes vacuously.
-    """
+    """Regression: an `is_insert` skip in the early return left this SELECT unscoped."""
     one, _other, _ = _seeded(db)
     TenantScope(db, one.id)
     newest = select(ScopedProbe.label).order_by(ScopedProbe.label.desc()).limit(1).scalar_subquery()
@@ -700,7 +660,6 @@ def test_a_bulk_delete_on_a_bound_session_cannot_touch_another_tenants_row(db, p
 
 @pytest.mark.db
 def test_a_decoy_write_does_not_cover_a_second_one(db, probes):
-    """Every embedded write is inspected, not just the first one found."""
     one, other, _ = _seeded(db)
     TenantScope(db, one.id)
     decoy = (

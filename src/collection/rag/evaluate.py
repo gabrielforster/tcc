@@ -1,19 +1,4 @@
-"""Retrieval evaluation.
-
-Answer quality cannot be assessed without first knowing whether the right passage was even
-retrieved: an LLM that hallucinates because retrieval returned nothing relevant is a
-retrieval failure, not a generation one. This module measures the retrieval half on its own,
-against a labelled question set, so the two failure modes stay distinguishable.
-
-Metrics, per the schedule's "retrieval top-k avaliado por precisão/revocação":
-
-* **precision@k** -- share of returned documents that are relevant.
-* **recall@k** -- share of relevant documents that were returned. With one relevant document
-  per question this is hit rate, which is the number that matters operationally: did the
-  agent get what it needed at all.
-* **MRR** -- how far down the list the first relevant document sat. It separates "found it
-  first" from "found it fifth", which precision@5 alone hides.
-"""
+"""Retrieval evaluation: precision@k, recall@k and MRR on a labelled question set."""
 
 import json
 from dataclasses import dataclass
@@ -25,17 +10,6 @@ import pandas as pd
 
 @runtime_checkable
 class DocumentRetriever(Protocol):
-    """What the evaluation needs from a retriever, and nothing more.
-
-    Both arms are measured through this one method so that the metric definitions cannot
-    drift apart: whatever ranks the corpus, the evaluation only ever sees file-level
-    document ids, best first. It is a protocol rather than a base class because the two
-    implementations have nothing else in common -- one is a fitted matrix in this process,
-    the other a SQL statement against a tenant's rows. It is runtime-checkable so that
-    "this retriever can be measured" is a question the tests can ask directly, rather than
-    one that is only answered when a measurement run fails half way through.
-    """
-
     def search_documents(self, query: str, top_k: int = 5) -> list[str]: ...
 
 
@@ -107,17 +81,8 @@ def load_questions(path: Path | str) -> list[Question]:
 
 
 def customer_visible(questions: list[Question], withheld: frozenset[str]) -> list[Question]:
-    """The question set as a customer-facing retriever can possibly answer it.
-
-    Comparing the serving retriever against the in-memory baseline is only like-for-like if
-    the *corpus* is the same for both, not just the labels. The serving retriever filters
-    internal documents in SQL, so it can never spend a ranking slot on one; a baseline that
-    still indexes them spends slots on documents the comparison then scores as misses, and
-    is handicapped rather than equalised. So the caller withholds the same documents from
-    the baseline's corpus, and this withholds them from the labels: gold sets lose them,
-    and a question they were the only answer to is dropped, because no retriever under
-    comparison could find it.
-    """
+    # Withholds internal documents from the labels, matching the serving retriever's SQL
+    # filter; questions with no remaining answer are dropped.
     restricted = [
         Question(item.question, frozenset(item.relevant - withheld), item.note)
         for item in questions
@@ -128,5 +93,4 @@ def customer_visible(questions: list[Question], withheld: frozenset[str]) -> lis
 def sweep(
     retriever: DocumentRetriever, questions: list[Question], ks=(1, 3, 5, 10)
 ) -> pd.DataFrame:
-    """Metrics across several k, since the right k is an operational choice."""
     return pd.DataFrame([evaluate(retriever, questions, k=k).as_row() for k in ks])

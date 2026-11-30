@@ -1,9 +1,3 @@
-# Alerting, provisioned: two rules about the API and one email contact point.
-#
-# The address is $GRAFANA_ALERT_EMAIL, read from the container's environment when Grafana
-# loads this file, so no address is in the repository; mail goes out through the GF_SMTP_*
-# settings (compose). Without them the alerts still fire and show in Grafana under
-# Alerting, and only the email is missing.
 apiVersion: 1
 
 contactPoints:
@@ -31,9 +25,7 @@ groups:
     folder: TCC
     interval: 1m
     rules:
-      # Black-box, from the `otelcol` probe: a crashed process cannot report its own
-      # absence, and a hung one may keep exporting. No data means the probe itself is gone,
-      # which is worth an email too.
+      # Black-box probe: a crashed process cannot report its own absence.
       - uid: tcc-api-down
         title: API down
         condition: C
@@ -64,10 +56,7 @@ groups:
               conditions:
                 - evaluator: { type: lt, params: [1] }
 
-      # Errors the API answered with, as a share of everything it answered. Only 5xx: a
-      # 4xx is the caller's mistake (an expired session, a malformed batch) and says
-      # nothing about the service. Quiet hours have no traffic, and no traffic is not an
-      # incident, hence noDataState OK.
+      # 5xx only; no traffic is not an incident, hence noDataState OK.
       - uid: tcc-api-5xx
         title: API 5xx rate above 5%
         condition: C

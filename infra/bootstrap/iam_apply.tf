@@ -1,19 +1,5 @@
-# tcc-ci-apply: `terraform apply` of infra/app from master, through the `production`
-# environment. It has to create and destroy real infrastructure, so the aim is not
-# read-only but "only infra/app's resources", using whichever handle each service offers:
-#
-# - EC2:  tags. Creating a VPC, subnet, volume, instance... requires the request to tag it
-#         Project=tcc (the provider's default_tags do that), and changing or deleting one
-#         requires the existing resource to carry that tag. Untagged resources elsewhere in
-#         the account are out of reach.
-# - IAM:  name prefix tcc-app-* plus the permissions boundary (boundary.tf), so CI can
-#         build the instance role but can never build an admin role.
-# - S3, SSM, Budgets: name prefixes (tcc-app-* buckets, /tcc/* parameters, tcc-* budgets).
-# - State: read/write the app key only; the bootstrap state is not readable from CI.
-#
-# Known gaps, accepted: Describe* is account-wide (EC2 has no resource-level read), and
-# RunInstances' side resources (root volume, network interface, AMI) cannot be tag-gated
-# the way the instance itself is.
+# Scoped by EC2 tag Project=tcc, IAM/S3/SSM/budget name prefixes and the boundary.
+# Accepted gaps: Describe* is account-wide, and RunInstances side resources cannot be tag-gated.
 resource "aws_iam_role" "ci_apply" {
   name                 = "tcc-ci-apply"
   description          = "GitHub Actions, environment production: terraform apply of infra/app."
@@ -22,8 +8,7 @@ resource "aws_iam_role" "ci_apply" {
 }
 
 locals {
-  # Every EC2 create call infra/app makes. They all accept TagSpecifications, which is what
-  # makes aws:RequestTag usable as the gate below.
+  # All accept TagSpecifications, which makes aws:RequestTag usable as the gate.
   ec2_create_actions = [
     "ec2:AllocateAddress",
     "ec2:AuthorizeSecurityGroupEgress",
@@ -37,7 +22,6 @@ locals {
     "ec2:RunInstances",
   ]
 
-  # Changes to resources that already exist, gated on the resource's own Project tag.
   ec2_tagged_actions = [
     "ec2:AssociateAddress",
     "ec2:AssociateRouteTable",
@@ -78,7 +62,6 @@ locals {
 }
 
 data "aws_iam_policy_document" "ci_apply" {
-  # --- state ----------------------------------------------------------------------------
   statement {
     sid       = "StateBucketList"
     actions   = ["s3:ListBucket"]
@@ -97,16 +80,13 @@ data "aws_iam_policy_document" "ci_apply" {
     resources = [local.app_state_lockobj]
   }
 
-  # --- EC2 --------------------------------------------------------------------------------
   statement {
     sid       = "Ec2Read"
     actions   = ["ec2:Describe*"]
     resources = ["*"]
   }
 
-  # Creation must carry Project=tcc. For RunInstances this statement covers the instance
-  # (the only RunInstances resource whose tags the provider always sends); the next one
-  # covers the rest of that call.
+  # Covers the instance; the next statement covers the rest of RunInstances.
   statement {
     sid       = "Ec2CreateTagged"
     actions   = local.ec2_create_actions
@@ -118,10 +98,7 @@ data "aws_iam_policy_document" "ci_apply" {
     }
   }
 
-  # RunInstances also authorizes the AMI (owned by Canonical, so no account id), the subnet
-  # and security group it lands in, and the root volume and network interface it creates
-  # untagged. None can carry a tag condition reliably, but none can be created without the
-  # tagged instance above, so this does not open anything on its own.
+  # Untaggable, but unusable without the tagged instance above.
   statement {
     sid     = "Ec2RunInstancesSideResources"
     actions = ["ec2:RunInstances"]
@@ -134,8 +111,6 @@ data "aws_iam_policy_document" "ci_apply" {
     ]
   }
 
-  # Tagging is allowed while creating (CreateTags issued as part of a create call) and on
-  # resources that are already the project's -- never to pull an outside resource in.
   statement {
     sid       = "Ec2TagOnCreate"
     actions   = ["ec2:CreateTags"]
@@ -158,8 +133,7 @@ data "aws_iam_policy_document" "ci_apply" {
     }
   }
 
-  # The instance's network interface and individual security group rules are authorized
-  # alongside the tagged instance / group, but are not themselves tagged by the provider.
+  # Authorized alongside the tagged instance/group but not tagged by the provider.
   statement {
     sid = "Ec2UntaggedSubResources"
     actions = [
@@ -177,7 +151,6 @@ data "aws_iam_policy_document" "ci_apply" {
     ]
   }
 
-  # --- IAM (instance role and profile) ---------------------------------------------------
   statement {
     sid     = "IamRead"
     actions = ["iam:Get*", "iam:List*"]
@@ -189,8 +162,6 @@ data "aws_iam_policy_document" "ci_apply" {
     ]
   }
 
-  # A tcc-app-* role can only be created, or have policies put on it, if it carries the
-  # boundary; with that, whatever CI attaches cannot exceed boundary.tf.
   statement {
     sid = "IamRoleWithBoundary"
     actions = [
@@ -206,7 +177,6 @@ data "aws_iam_policy_document" "ci_apply" {
     }
   }
 
-  # Managed policies: only the SSM agent's, and only onto a bounded role.
   statement {
     sid       = "IamAttachSsmCore"
     actions   = ["iam:AttachRolePolicy", "iam:DetachRolePolicy"]
@@ -223,8 +193,7 @@ data "aws_iam_policy_document" "ci_apply" {
     }
   }
 
-  # Removing things and editing metadata do not widen anything. There is deliberately no
-  # iam:DeleteRolePermissionsBoundary: a role loses its ceiling only by being deleted.
+  # Deliberately no iam:DeleteRolePermissionsBoundary.
   statement {
     sid = "IamRoleMaintain"
     actions = [
@@ -252,7 +221,6 @@ data "aws_iam_policy_document" "ci_apply" {
     resources = [local.app_profile_arn]
   }
 
-  # Needed to launch the instance with its profile; only to EC2, only tcc-app-* roles.
   statement {
     sid       = "IamPassInstanceRole"
     actions   = ["iam:PassRole"]
@@ -264,10 +232,7 @@ data "aws_iam_policy_document" "ci_apply" {
     }
   }
 
-  # --- S3 (app bucket configuration, not its objects) ------------------------------------
-  # Bucket ARN only: every bucket-level call (create, delete, versioning, encryption,
-  # lifecycle, public access block, policy, tags) but no object read or write -- CI has no
-  # business with the app's data.
+  # Bucket ARN only: no object access to the app's data.
   statement {
     sid = "AppBucketManage"
     actions = [
@@ -281,7 +246,6 @@ data "aws_iam_policy_document" "ci_apply" {
     resources = [local.app_bucket_arn]
   }
 
-  # --- SSM parameters ---------------------------------------------------------------------
   statement {
     sid       = "ParametersList"
     actions   = ["ssm:DescribeParameters"]
@@ -303,8 +267,6 @@ data "aws_iam_policy_document" "ci_apply" {
     resources = [local.ssm_param_arn]
   }
 
-  # Spelled out for clarity and for a future customer-managed key: with the default
-  # aws/ssm key the key policy already admits account principals calling through SSM.
   statement {
     sid       = "SecureStringsViaSsm"
     actions   = ["kms:Decrypt", "kms:Encrypt", "kms:GenerateDataKey"]
@@ -316,7 +278,6 @@ data "aws_iam_policy_document" "ci_apply" {
     }
   }
 
-  # --- Budgets ----------------------------------------------------------------------------
   # Creating a budget is budgets:ModifyBudget in IAM.
   statement {
     sid = "BudgetManage"

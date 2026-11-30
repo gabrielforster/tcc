@@ -151,7 +151,6 @@ def test_a_failure_mid_write_leaves_no_turn_and_no_partial_retrieval_rows(db):
     good = _passages(scope, one.id)[0]
     two = _publish(scope, "# A\n\nTexto bem diferente da segunda versao.")
     other = _passages(scope, two.id)[0]
-    # A real chunk, cited under a version it does not belong to.
     liar = Retrieved(chunk=other.chunk, score=0.1, chunk_id=other.chunk_id, version_id=one.id)
 
     with pytest.raises(IntegrityError):
@@ -159,7 +158,6 @@ def test_a_failure_mid_write_leaves_no_turn_and_no_partial_retrieval_rows(db):
 
     assert scope.all(Turn) == []
     assert scope.all(TurnRetrieval) == []
-    # The session survived: the savepoint was rolled back, not the whole transaction.
     assert len(scope.all(Conversation)) == 1
 
 

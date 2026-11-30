@@ -1,31 +1,4 @@
-"""Carrying a `VoiceCallChannel` call over a LiveKit room.
-
-The agent joins the room as an ordinary participant, publishes one audio track (its voice)
-and subscribes to the customer's microphone. Everything that decides anything is in
-`voice_call.py`; this file only moves audio and keeps time:
-
-* frames from the customer go through the `Endpointer`; a finished utterance is written to
-  a WAV and handed to `channel.hear`, in a worker thread, because recognition is seconds of
-  CPU and the room's event loop must keep reading audio meanwhile;
-* the reply is synthesised sentence by sentence and played as it arrives, so the customer
-  hears the first sentence while the second is still being made;
-* a short JSON message on the room's data channel tells the browser what was heard and
-  how long the turn took, which is what the call screen draws.
-
-Why the low-level `livekit` SDK and not the `livekit-agents` framework the spec named. The
-framework's voice pipeline is STT -> LLM -> TTS with the recogniser inside it, and it hands
-the agent text. That is exactly the shape the channel contract forbids (docs/channels.md:
-a channel must not decide what the customer said), and it would switch off the confidence
-escalation and the figure read-back the voice-note work exists to defend. The cost of not
-using it is the parts it does well -- Silero VAD, a learned end-of-turn model, and barge-in
--- which are named in `docs/voice-call.md` as this proof of concept's limitations.
-
-**No barge-in.** While the agent speaks, the customer's audio is read and dropped. That is
-a deliberate simplification, and it is also what makes the recording notice impossible to
-talk over; when barge-in arrives, the notice must stay the one utterance it cannot cut.
-
-`livekit` is imported lazily: the module loads, and the tests run, without the extra.
-"""
+"""Carries a `VoiceCallChannel` call over a LiveKit room. No barge-in."""
 
 import asyncio
 import contextlib
@@ -40,20 +13,15 @@ from collection.channels.voice_call import SILENCE_TIMEOUT_S, CallTurn, VoiceCal
 from collection.config import settings
 from collection.voice.speak import SynthesisError, Synthesizer, resample, write_wav
 
-#: What the endpointer and Whisper read. LiveKit resamples the customer's 48 kHz Opus to
-#: this for us, so nothing here resamples on the way in.
+# LiveKit resamples the customer's 48 kHz Opus to this for us.
 IN_RATE = 16_000
-#: What the agent publishes. WebRTC carries 48 kHz Opus; publishing at that rate means the
-#: only resampling on the way out is ours, done once per sentence.
 OUT_RATE = 48_000
-#: How long the agent waits in an empty room for the customer to arrive.
 JOIN_TIMEOUT_S = 60.0
-#: Topic of the data messages the call page listens to.
 DATA_TOPIC = "call"
 
 
 class LiveKitUnavailable(RuntimeError):
-    """The `call` extra is not installed."""
+    pass
 
 
 def _livekit():
@@ -65,7 +33,6 @@ def _livekit():
 
 
 def room_token(identity: str, room: str, name: str | None = None) -> str:
-    """A join token for one room. Short-lived: a call is minutes, not a session."""
     api, _ = _livekit()
     from datetime import timedelta
 
@@ -84,8 +51,6 @@ def new_room_name() -> str:
 
 
 class CallAgent:
-    """One call: join, play the opening, then turn after turn until the call ends."""
-
     def __init__(
         self,
         channel: VoiceCallChannel,
@@ -102,16 +67,12 @@ class CallAgent:
         self.url = url or settings.livekit_url
         self.records_dir = records_dir or settings.dir_calls / "records"
         self.call_id: str | None = None
-        #: True while the agent's audio is playing; the customer's frames are dropped.
         self.speaking = False
-        #: True while a turn is being answered; the customer's frames are dropped.
         self.busy = False
         self.endpointer = Endpointer(sample_rate=IN_RATE)
-        #: The customer has left the room.
         self.gone = False
 
     async def run(self) -> str | None:
-        """Serve the call to the end and return its id, or `None` if nobody joined."""
         _, rtc = _livekit()
         loop = asyncio.get_running_loop()
         room = rtc.Room()
@@ -149,8 +110,6 @@ class CallAgent:
         workdir = tempfile.TemporaryDirectory(prefix="call-")
         try:
             await self._send(room, type="call_started", call_id=call.call_id)
-            # The opening plays to the end before anything is heard. `speaking` drops the
-            # customer's frames meanwhile, and the channel would ignore them anyway.
             for line in call.opening:
                 await self._send(room, type="agent", text=line)
                 await self._say(rtc, source, line)
@@ -215,13 +174,10 @@ class CallAgent:
         return turn
 
     async def _reply(self, rtc, room, source, turn: CallTurn, decided_at: float) -> bool:
-        """Say the turn's reply; True when the call is over."""
         await self._send(room, type="agent", text=turn.say)
         timed = turn.transcript is not None or turn.intent is not None
 
         async def started(first_ms: float) -> None:
-            # Reported the moment the reply is audible, not after it has finished: the
-            # turn time ends where the customer starts hearing an answer.
             if timed:
                 self.channel.spoke(self.call_id, turn.timing, first_ms)
                 await self._send(
@@ -235,11 +191,6 @@ class CallAgent:
         return turn.ends_call or self.gone
 
     async def _say(self, rtc, source, text: str, on_first_audio=None) -> float:
-        """Play `text`, sentence by sentence; return milliseconds to the first audio.
-
-        Stops early if the customer has left: speaking a long answer into an empty room
-        is time the agent cannot spend on the next call.
-        """
         self.speaking = True
         started = time.perf_counter()
         first_ms: float | None = None
@@ -270,8 +221,7 @@ class CallAgent:
         return first_ms or 0.0
 
     async def _send(self, room, **message: object) -> None:
-        # The data channel is the call screen's convenience, not the record. A lost
-        # message must not end a call the customer is still on.
+        # A lost UI message must not end the call.
         with contextlib.suppress(Exception):
             await room.local_participant.publish_data(
                 json.dumps(message, ensure_ascii=False).encode(), topic=DATA_TOPIC

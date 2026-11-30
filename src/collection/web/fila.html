@@ -27,8 +27,6 @@ tbody tr:last-child td { border-bottom: 0; }
 .tag.yes { background: var(--ok-bg); color: var(--ok); }
 .tag.no { background: var(--danger-bg); color: var(--danger); }
 
-/* On a phone the table becomes a stack of ledger cards; the header row is repeated as
-   labels so nothing depends on horizontal scrolling. */
 @media (max-width: 640px) {
   .table-wrap { border: 0; background: none; box-shadow: none; overflow: visible; }
   table, tbody, tr, td { display: block; width: 100%; }
@@ -97,12 +95,10 @@ const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" 
 const pct = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 1 });
 
 function show(kind, html) {
-  // Every string placed here is the page's own; nothing from the server goes in as HTML.
+  // Never pass server data here: it is inserted as HTML.
   $("estado").innerHTML = `<div class="notice ${kind}">${html}</div>`;
 }
 
-// A pseudonym is 20 characters of hash; the first few tell rows apart, the rest is in
-// the tooltip.
 function short(id) {
   return id && id.length > 12 ? id.slice(0, 12) + "…" : id || "—";
 }

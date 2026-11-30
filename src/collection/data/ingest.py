@@ -1,31 +1,4 @@
-"""Ingestion: extract from the source, validate, anonymize, and write to the record.
-
-Nothing here touches a local directory. The tenant's customers and receivables become
-rows, which is what the application queries; the raw frame and the anonymized frame become
-objects, because pandas still needs whole tables in memory to build features and a table
-is not something to query row by row. Pandas does the work as before -- only the read and
-write ends moved. A developer who wants a file asks for one explicitly; the `dir_*`
-settings remain for that and for the public-dataset downloads, and nothing in the serving
-path reads them.
-
-Two copies are kept on purpose. `raw/` still carries the direct identifiers, the way
-`data/raw` did, so an anonymization rule can be corrected and re-run without going back to
-the ERP. `interim/` is what features and models read; it is the only copy that may leave
-the tenant's prefix, and it has already lost the identifiers. The rows hold `external_id`
-(the ERP's own key) and a `pseudonym` that is exactly the key `interim/` uses, so a score
-computed on anonymized frames can be mapped back to one customer and to no other tenant's.
-
-Validation runs before the first upload: a dataset that is going to be refused must not
-leave objects behind that a later read would trust. That includes the two rules only the
-record knows -- how wide `preferred_channel` is and which statuses the enum names -- so a
-source that would fail at the INSERT fails before anything is stored instead.
-
-Re-ingesting replaces. Customers are matched on `external_id` and updated; a receivable
-has no key of its own in the source that survives anonymization, so a tenant's
-receivables are replaced as a set -- a re-import is a fresh picture of what is owed, not
-an addition to the last one.
-`days_overdue` is a fact about the day of ingestion (`as_of`), as the model documents.
-"""
+"""Ingestion: extract from the source, validate, anonymize, and write to the record."""
 
 import io
 import json
@@ -63,8 +36,7 @@ def _parquet(frame: pd.DataFrame) -> bytes:
 
 
 def _metadata(name: str, dataset: RawDataset) -> bytes:
-    # Which tables this source covers has to survive the round trip through parquet,
-    # otherwise validation would flag a legitimately empty table as missing data.
+    # Covered tables must survive parquet, or an uncovered table reads as missing data.
     return json.dumps({"source": name, "provides": sorted(dataset.provides)}, indent=2).encode()
 
 
@@ -73,13 +45,7 @@ def _resolve(source: DataSource | str | None) -> DataSource:
 
 
 def _record_problems(dataset: RawDataset) -> list[str]:
-    """What the columns will refuse, asked before anything is written.
-
-    `RawDataset.validate` checks the dataset against the data dictionary; these two are
-    the rules only the record knows -- the channel's column width and the status enum --
-    and without them an ERP row with a longer channel or an unknown status reaches the
-    database as a raw `DataError` or `ValueError`, after both frames are already uploaded.
-    """
+    """What the columns will refuse, asked before anything is written."""
     problems: list[str] = []
     width = Customer.preferred_channel.type.length
     channels = dataset.customers.get("preferred_channel")

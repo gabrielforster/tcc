@@ -1,16 +1,4 @@
-"""Synthetic collection dataset generator.
-
-This is the fallback foreseen in the schedule while ERP access is pending. Rather than a
-public credit-scoring dataset, which has neither receivables nor collection events, the
-generator reproduces the real domain schema. That way the whole pipeline (EDA, features,
-temporal split, models, API) is written against the final format and swapping in the real
-data stays confined to `ERPSource`.
-
-The generating process embeds the signals the predictive module is supposed to learn:
-latent customer propensity, delinquency history, amount relative to the credit limit,
-seasonality and the effect of collection contacts. None of those latent variables reach
-the tables -- the model only sees what the ERP would also expose.
-"""
+"""Synthetic collection dataset generator."""
 
 from datetime import date, timedelta
 
@@ -90,7 +78,6 @@ class SyntheticSource(DataSource):
         self.start = self.as_of - timedelta(days=30 * horizon_months)
         self.rng = np.random.default_rng(self.seed)
 
-    # ----------------------------------------------------------------- customers
     def _make_customers(self) -> tuple[pd.DataFrame, np.ndarray]:
         rng = self.rng
         n = self.n_customers
@@ -144,13 +131,11 @@ class SyntheticSource(DataSource):
         d = rng.integers(0, 10, 11)
         return f"{d[0]}{d[1]}{d[2]}.{d[3]}{d[4]}{d[5]}.{d[6]}{d[7]}{d[8]}-{d[9]}{d[10]}"
 
-    # ------------------------------------------------------------------ invoices
     def _make_invoices(self, customers: pd.DataFrame, propensity: np.ndarray) -> pd.DataFrame:
         rng = self.rng
         n_inv = self.n_invoices
         n_cus = len(customers)
 
-        # Some customers buy far more often than others (long tail).
         weight = rng.lognormal(0, 0.8, n_cus)
         idx = rng.choice(n_cus, n_inv, p=weight / weight.sum())
 
@@ -174,13 +159,10 @@ class SyntheticSource(DataSource):
         )
         on_time = rng.random(n_inv) < p_on_time
 
-        # For late payers, the size of the delay shrinks as propensity grows.
         scale = 6 + 55 * (1 - prop)
         latent_delay = np.ceil(rng.gamma(1.5, scale / 1.5)).astype(int)
-        # The share that never pays grows sharply in the low-propensity tail.
         never_pays = rng.random(n_inv) < np.clip(0.55 * (1 - prop) ** 2, 0.01, 0.5)
 
-        # On-time payers settle up to 6 days early; late payers follow the gamma delay.
         early = rng.integers(0, 7, n_inv)
         shift = np.where(on_time, -early, latent_delay)
         unpaid = never_pays & ~on_time
@@ -225,7 +207,6 @@ class SyntheticSource(DataSource):
             return "open"
         return "defaulted" if days_late > DEFAULT_THRESHOLD_DAYS else "open"
 
-    # ------------------------------------------------------- events and agreements
     def _make_events(
         self, invoices: pd.DataFrame, customers: pd.DataFrame, propensity: np.ndarray
     ) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -334,18 +315,11 @@ class SyntheticSource(DataSource):
             return "negotiation"
         return "notice"
 
-    # ----------------------------------------------------------------------- api
     def extract(self) -> RawDataset:
         return self.extract_with_propensity()[0]
 
     def extract_with_propensity(self) -> tuple[RawDataset, pd.Series]:
-        """The dataset plus the latent propensity that generated it, by customer id.
-
-        Only the controlled experiment asks for the second half: it simulates how a
-        customer answers a contact, and that response has to come from the same latent
-        variable that drove the receivables, or the simulation would be a second, unrelated
-        world. Nothing a model trains on ever sees it.
-        """
+        """The dataset plus the latent propensity that generated it, by customer id."""
         customers, propensity = self._make_customers()
         invoices = self._make_invoices(customers, propensity)
         events, agreements = self._make_events(invoices, customers, propensity)

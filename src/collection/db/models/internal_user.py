@@ -1,13 +1,4 @@
-"""A person on the tenant's own staff who will sign in to the operator console.
-
-Schema only. It exists now so the tenant-boundary test covers the table from the first
-migration that creates it, rather than a later one adding an unguarded table after the
-fact. Nothing reads `password_hash` or `role` yet: authentication is a later stage, and
-whatever it decides about hashing and roles will land with it, not be guessed at here.
-
-Email is unique per tenant, not globally: two tenants may each employ someone with the
-same address, and a global constraint would let one tenant learn that another has them.
-"""
+"""A person on the tenant's own staff who will sign in to the operator console."""
 
 import uuid
 

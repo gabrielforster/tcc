@@ -1,23 +1,4 @@
-"""A tenant's debtors and what they owe.
-
-Names follow `collection.domain.schema`: `external_id` is that vocabulary's `customer_id`
-(the identifier in the tenant's ERP), renamed because `customer_id` here would collide
-with the foreign key to this table's own primary key. `Receivable` is that vocabulary's
-`invoice`, and its statuses are the ones listed there. The overdue counter is called
-`days_overdue` rather than the schema's `days_late`: the schema's counts "to payment or
-today", this one is a fact about the day of ingestion and says nothing of payment.
-
-`Receivable` carries its own `tenant_id` although its customer already has one. A join is
-not a boundary: the guard filters the table a statement names, so a receivable reachable
-only through its customer would be filtered by nothing the moment someone queried it
-directly. The composite foreign key then makes the two columns agree, so a receivable
-cannot be filed under one tenant while pointing at another tenant's customer -- the
-database refuses what the guard, which reads one row at a time, would not notice.
-
-`pseudonym` is the stable token that stands in for the customer wherever the real
-identity must not travel (prompts, logs, analytics), so the mapping back lives in one
-table and nowhere else.
-"""
+"""A tenant's debtors and what they owe."""
 
 import enum
 import uuid

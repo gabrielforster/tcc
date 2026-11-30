@@ -1,30 +1,4 @@
-"""Whether a specific contact attempt is allowed, and why not when it is not.
-
-Every rule here is either a legal constraint or an empirical one, and the difference
-matters: a legal limit is not ours to tune, an empirical one is a parameter the experiment
-can vary.
-
-**Legal** (CDC art. 42 and the superendividamento amendments: collection must not expose,
-threaten or harass; the LGPD right to object):
-
-* contact only inside the permitted hours (see `ContactWindow`);
-* opt-out is absolute for outbound contact;
-* a frequency ceiling, because repeated contact is the form harassment takes in practice.
-
-**Empirical**, grounded in the Bank Marketing data (`docs/eda-bank-marketing.md`): across
-41,188 real outbound attempts, response rate falls from 13.0% on the first attempt to 5.5%
-by the sixth — a 58% decline. Two rules follow:
-
-* `max_attempts` defaults to 4. By the fifth attempt the response rate has roughly halved,
-  so further attempts mostly generate cost and annoyance rather than recoveries.
-* `cooldown_hours` defaults to 48, so attempts are spread rather than stacked.
-
-Both are defaults, not constants: they are exactly the knobs the controlled experiment
-should vary, and the number that justifies them is reproducible from the dataset.
-
-A promise to pay pauses contact entirely for `promise_grace_days` — chasing someone who
-just committed to a date is the fastest way to lose the commitment.
-"""
+"""Contact policy: legal limits (CDC art. 42, LGPD) and empirical ones from the EDA."""
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -32,7 +6,7 @@ from enum import StrEnum
 
 from collection.rules.window import ContactWindow
 
-#: Cost per contact in BRL, from the channel costs observed in the data.
+# BRL per contact.
 CHANNEL_COST = {"chat": 0.12, "sms": 0.09, "email": 0.01, "voice": 1.40}
 
 
@@ -51,7 +25,6 @@ class Decision:
     allowed: bool
     reason: DenialReason | None = None
     detail: str = ""
-    #: When the same attempt would become allowed, when that is knowable.
     retry_at: datetime | None = None
 
     def __bool__(self) -> bool:
@@ -63,8 +36,6 @@ ALLOWED = Decision(allowed=True)
 
 @dataclass
 class ContactHistory:
-    """What has already happened to this receivable and customer."""
-
     attempts: int = 0
     last_contact_at: datetime | None = None
     contacts_this_week: int = 0
@@ -76,13 +47,11 @@ class ContactHistory:
 @dataclass
 class ContactPolicy:
     window: ContactWindow = field(default_factory=ContactWindow)
-    #: Empirical: response rate has roughly halved by the fifth attempt.
+    # Response rate roughly halves by the fifth attempt.
     max_attempts: int = 4
     cooldown_hours: int = 48
-    #: Legal: a ceiling on frequency, since repeated contact is how harassment manifests.
     max_contacts_per_week: int = 3
     promise_grace_days: int = 5
-    #: A disputed debt goes to a human rather than back into the campaign.
     stop_on_dispute: bool = True
 
     def evaluate(
@@ -90,10 +59,8 @@ class ContactPolicy:
         history: ContactHistory,
         moment: datetime | None = None,
     ) -> Decision:
-        """Decide whether an outbound contact may be made now."""
         moment = moment or datetime.now(UTC)
 
-        # Legal blocks first: these are not trade-offs against effectiveness.
         if history.opted_out:
             return Decision(
                 allowed=False,
@@ -156,25 +123,16 @@ class ContactPolicy:
         return ALLOWED
 
     def expected_value(self, attempt_number: int, channel: str, amount: float) -> float:
-        """Rough expected return of one more attempt, in BRL.
-
-        Uses the response-rate decay measured in the Bank Marketing data against the
-        channel's cost. Not a precise forecast -- it exists so that "is another attempt
-        worth it" is answered with a number rather than a hunch, and so the cost side of
-        the comparison in the evaluation has a basis.
-        """
         response_rate = response_rate_for_attempt(attempt_number)
         cost = CHANNEL_COST.get(channel, 0.12)
         return response_rate * amount - cost
 
 
-#: Response rate by attempt number, measured over 41,188 real contacts.
-#: See docs/eda-bank-marketing.md.
+# Measured over 41,188 contacts; see docs/eda-bank-marketing.md.
 OBSERVED_RESPONSE_RATE = {1: 0.130, 2: 0.115, 3: 0.108, 4: 0.094, 5: 0.075, 6: 0.055}
 
 
 def response_rate_for_attempt(attempt_number: int) -> float:
-    """Observed response rate, extrapolated flat beyond the measured range."""
     if attempt_number <= 0:
         return OBSERVED_RESPONSE_RATE[1]
     if attempt_number in OBSERVED_RESPONSE_RATE:

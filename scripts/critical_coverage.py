@@ -1,23 +1,7 @@
-"""Report test coverage of the critical functions, and fail below the target.
+"""Report coverage of the critical functions and fail below TARGET.
 
-The schedule's target is "≥ 80% of the critical functions covered", which is a claim about
-functions, not about lines: a module at 90% line coverage can still hide a whole
-untested function behind one long, well-tested one. So this reads coverage.py's JSON
-report (which carries a per-function breakdown since 7.5) and reports, for each group
-of critical modules:
-
-* functions executed -- at least one statement ran under the suite. This is the number
-  the target is checked against.
-* functions fully covered -- every statement ran.
-* line coverage, for comparison with the usual figure.
-
-"Critical" is the list below and nothing else. It is the schedule's list -- parser,
-features, rules engine, intent, templates -- plus the orchestrator and the responder,
-which every flow passes through, and the two external-service seams (the LLM client and
-the speech recogniser), whose failure paths decide whether a customer gets an answer or
-a person.
-
-Run it through `make coverage`, which produces the JSON first.
+Per function, not per line: a well-covered module can hide an untested function.
+Run through `make coverage`, which writes coverage.json first.
 """
 
 import json

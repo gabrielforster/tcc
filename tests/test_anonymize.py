@@ -25,7 +25,6 @@ def test_pseudonym_is_deterministic_and_hides_the_original():
 
 
 def test_the_same_customer_is_a_different_pseudonym_in_another_tenant():
-    """Otherwise the pseudonym is a key that joins one tenant's rows to another's."""
     assert pseudonym("C000001", tenant=TENANT) != pseudonym("C000001", tenant=OTHER)
 
 

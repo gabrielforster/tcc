@@ -7,15 +7,8 @@
 <link rel="stylesheet" href="poster.css">
 </head>
 <body>
-<!--
-  A0 poster (841 x 1189 mm, portrait). Build with `make poster` (poster/export-pdf.sh).
+<!-- Every number cites its docs/ source and must match it after rounding (poster/README.md). -->
 
-  Every number below carries a comment naming the document it comes from. The rule is the
-  article's: a number on the poster is a number in docs/, character for character after
-  rounding, or it does not go on the poster. See poster/README.md for the full table.
--->
-
-<!-- shared arrow heads for every diagram -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
     <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
@@ -29,9 +22,7 @@
 
 <div class="page">
 
-  <!-- ===================== HEADER (template) ===================== -->
   <header class="hdr">
-    <!-- Logo taken from the official template (ppt/media/image1.jpeg), upscaled for print; see README -->
     <img class="logo" src="assets/logo-catolica-sc.png" alt="Católica de Santa Catarina — Centro Universitário">
     <div class="who">
       <h1>Sistema Multiagente Inteligente de Cobrança<br>com LLM, RAG e Machine Learning</h1>
@@ -46,13 +37,11 @@
 
   <main>
 
-    <!-- ===================== 01 contexto + 02 ética | 03 solução ===================== -->
     <div class="row">
       <div class="col">
       <section class="ctx">
         <h2><span class="n">01</span>Contexto e problema</h2>
-        <!-- Market numbers: Serasa Experian, Indicador de Inadimplência das Empresas, dez/2025
-             (same source and figures as pitch/index.html, slide 2). Not a docs/ number. -->
+        <!-- Serasa Experian, Indicador de Inadimplência das Empresas, dez/2025. Not a docs/ number. -->
         <div class="stats">
           <div class="stat"><span class="num">R$ 213 <small>bi</small></span><span class="lbl">em dívidas de empresas no fim de 2025</span></div>
           <div class="stat"><span class="num">8,9 <small>mi</small></span><span class="lbl">de empresas inadimplentes</span></div>
@@ -73,12 +62,7 @@
 
       <section>
         <h2><span class="n">02</span>Ética e LGPD</h2>
-        <!-- docs/data-acquisition-plan.md (D1) and article §3.1: synthetic data only;
-             docs/voice.md, docs/voice-call.md: Whisper and Piper run locally;
-             docs/architecture.md: HMAC pseudonyms per tenant, opt-out before any agent
-             (CDC art. 42), transcript_retention_days = 180 (six months);
-             docs/web-chat.md and docs/outreach.md: the thread and every outbound message say
-             they are automated. -->
+        <!-- D1/article §3.1, docs/voice*.md, docs/architecture.md, docs/web-chat.md, docs/outreach.md -->
         <ul class="ethics">
           <li>Só dados sintéticos</li>
           <li>Voz local: Whisper e Piper</li>
@@ -93,15 +77,10 @@
 
       <section>
         <h2><span class="n">03</span>Solução proposta</h2>
-        <!-- Structure: docs/architecture.md (orchestrator: route, prioritise, opt-out before
-             any agent, record). Responsivo: docs/rag.md, docs/llm-responder.md (faithfulness
-             check). Proativo: docs/collection-rules.md (max_attempts = 4), docs/outreach.md.
-             Preditivo: README "Predictive module", docs/model-synthetic-*.md (six candidates,
-             TimeSeriesSplit k=5, chronological 70/15/15 split per article §3.1).
-             Voz: docs/voice.md, docs/voice-call.md (local Whisper and Piper). -->
+        <!-- docs/architecture.md, rag.md, llm-responder.md, collection-rules.md, outreach.md,
+             model-synthetic-*.md, voice*.md; split per article §3.1. -->
         <figure class="fig">
         <svg class="dia" viewBox="0 0 375 194" role="img" aria-label="Diagrama do sistema multiagente">
-          <!-- channels -->
           <rect x="0" y="0" width="180" height="28" rx="3" fill="#F3F3F3"/>
           <text class="k c" x="90" y="12">Chat web</text>
           <text class="s c g" x="90" y="23">texto ou nota de voz</text>
@@ -113,7 +92,6 @@
             <line x1="285" y1="29" x2="285" y2="39"/>
           </g>
 
-          <!-- orchestrator -->
           <rect x="0" y="40" width="375" height="32" rx="3" fill="#FBECEC"/>
           <text class="t c red ls" x="187.5" y="54">ORQUESTRADOR</text>
           <text class="s c" x="187.5" y="67">roteia · prioriza · opt-out antes de tudo · audita</text>
@@ -123,7 +101,6 @@
             <line x1="317.5" y1="73" x2="317.5" y2="83"/>
           </g>
 
-          <!-- one flow per agent: name, then three steps top to bottom -->
           <text class="t c" x="57.5" y="93">Responsivo</text>
           <text class="t c" x="187.5" y="93">Proativo</text>
           <text class="t c" x="317.5" y="93">Preditivo</text>
@@ -139,15 +116,12 @@
             <line x1="57.5" y1="126.5" x2="57.5" y2="132"/><line x1="187.5" y1="126.5" x2="187.5" y2="132"/><line x1="317.5" y1="126.5" x2="317.5" y2="132"/>
             <line x1="57.5" y1="160.5" x2="57.5" y2="166"/><line x1="187.5" y1="160.5" x2="187.5" y2="166"/><line x1="317.5" y1="160.5" x2="317.5" y2="166"/>
           </g>
-          <!-- Responsivo -->
           <text class="k c" x="57.5" y="110.5">Pergunta</text><text class="s c g" x="57.5" y="121.5">texto, nota ou chamada</text>
           <text class="k c" x="57.5" y="144.5">Busca RAG</text><text class="s c g" x="57.5" y="155.5">embeddings + pgvector</text>
           <text class="k c" x="57.5" y="178.5">Resposta fiel</text><text class="s c g" x="57.5" y="189.5">ou passa a um humano</text>
-          <!-- Proativo -->
           <text class="k c" x="187.5" y="110.5">Vencido ou risco</text><text class="s c g" x="187.5" y="121.5">evento imutável</text>
           <text class="k c" x="187.5" y="144.5">Motor de regras</text><text class="s c g" x="187.5" y="155.5">horário · ≤ 4 tentativas</text>
           <text class="k c" x="187.5" y="178.5">Mensagem checada</text><text class="s c g" x="187.5" y="189.5">reprovou: humano</text>
-          <!-- Preditivo -->
           <text class="k c" x="317.5" y="110.5">Atributos</text><text class="s c g" x="317.5" y="121.5">split 70/15/15</text>
           <text class="k c" x="317.5" y="144.5">6 candidatos</text><text class="s c g" x="317.5" y="155.5">LR · RF · XGBoost</text>
           <text class="k c" x="317.5" y="178.5">Fila priorizada</text><text class="s c g" x="317.5" y="189.5">quem contatar antes</text>
@@ -157,10 +131,8 @@
       </section>
     </div>
 
-    <!-- ===================== 03 o sistema em uso ===================== -->
     <section>
       <h2><span class="n">04</span>O sistema em uso</h2>
-      <!-- Screenshots of the running app, synthetic data only (captured locally; see README). -->
       <div class="shots">
         <figure class="fig shot">
           <img src="assets/tela-chat.png" alt="Widget de chat respondendo sobre juros e segunda via">
@@ -177,15 +149,11 @@
       </div>
     </section>
 
-    <!-- ===================== 04 arquitetura ===================== -->
     <section>
       <h2><span class="n">05</span>Arquitetura em produção</h2>
-      <!-- Deployment as settled for production: one EC2 with Docker Compose, Caddy, LiveKit,
-           Postgres+pgvector on EBS, S3, Grafana LGTM (docs/observability.md), GitHub Actions
-           with OIDC (infra/bootstrap) and deploy over SSM. Voice stack per docs/voice-call.md. -->
+      <!-- docs/observability.md, docs/voice-call.md, infra/ -->
       <figure class="fig">
       <svg class="dia" viewBox="0 0 781 132" role="img" aria-label="Diagrama de implantação na AWS">
-        <!-- visitor -->
         <rect x="0" y="40" width="104" height="40" rx="3" fill="#F3F3F3"/>
         <text class="k c" x="52" y="57">Visitante</text>
         <text class="s c g" x="52" y="71">navegador ou QR</text>
@@ -193,18 +161,15 @@
         <line x1="105" y1="60" x2="157" y2="60" stroke="#C00000" stroke-width="1.3" marker-end="url(#ah-red)"/>
         <text class="s c red" x="128" y="55">HTTPS</text>
 
-        <!-- AWS -->
         <rect x="142" y="0" width="468" height="132" rx="4" fill="none" stroke="#BDBDBD" stroke-width="0.6" stroke-dasharray="3 2"/>
         <text class="s g" x="148" y="9">AWS · Terraform</text>
         <rect x="150" y="14" width="452" height="86" rx="3" fill="#FAFAFA"/>
         <text class="s g" x="156" y="24">EC2 · Docker Compose</text>
 
-        <!-- Caddy -->
         <rect x="158" y="30" width="62" height="64" rx="3" fill="#FBECEC"/>
         <text class="k c red" x="189" y="60">Caddy</text>
         <text class="s c g" x="189" y="73">TLS</text>
 
-        <!-- services -->
         <g fill="#EDEDED">
           <rect x="236" y="30" width="150" height="18" rx="3"/>
           <rect x="236" y="53" width="150" height="18" rx="3"/>
@@ -219,7 +184,6 @@
           <line x1="220.5" y1="85" x2="235" y2="85"/>
         </g>
 
-        <!-- data and telemetry -->
         <rect x="402" y="30" width="192" height="29" rx="3" fill="#EDEDED"/>
         <text class="k" x="409" y="42">Postgres + pgvector</text>
         <text class="s g" x="409" y="54">volume EBS, dados sintéticos</text>
@@ -231,20 +195,17 @@
           <line x1="386.5" y1="70" x2="401" y2="77"/>
         </g>
 
-        <!-- S3, SSM -->
         <rect x="150" y="106" width="216" height="22" rx="3" fill="#F3F3F3"/>
         <text class="k" x="157" y="120">S3 <tspan class="s g" font-weight="400">· modelos e artefatos</tspan></text>
         <rect x="386" y="106" width="216" height="22" rx="3" fill="#F3F3F3"/>
         <text class="k" x="393" y="120">SSM <tspan class="s g" font-weight="400">· segredos e deploy</tspan></text>
 
-        <!-- external LLM: leaves api, runs above the data column -->
         <rect x="640" y="4" width="141" height="38" rx="3" fill="#F3F3F3"/>
         <text class="k c" x="710.5" y="19">Provedor LLM</text>
         <text class="s c g" x="710.5" y="34">API externa</text>
         <path d="M 386.5 35 H 394 V 23 H 639" fill="none" stroke="#8A8A8A" stroke-width="0.8" marker-end="url(#ah)"/>
         <text class="s g" x="408" y="19.5">gera a resposta (opcional)</text>
 
-        <!-- GitHub Actions -> SSM over OIDC -->
         <rect x="640" y="88" width="141" height="40" rx="3" fill="#F3F3F3"/>
         <text class="k c" x="710.5" y="103">GitHub Actions</text>
         <text class="s c g" x="710.5" y="118">testes · análise · build</text>
@@ -255,7 +216,6 @@
       </figure>
     </section>
 
-    <!-- ===================== 05 resultados ===================== -->
     <section>
       <h2><span class="n">06</span>Resultados</h2>
       <div class="row">
@@ -314,7 +274,6 @@
       </div>
     </section>
 
-    <!-- ===================== 06 engenharia | 07 conclusões ===================== -->
     <div class="row">
       <section>
         <h2><span class="n">07</span>Engenharia</h2>
@@ -349,7 +308,6 @@
       </section>
     </div>
 
-    <!-- ===================== 08 acesse | 09 referências ===================== -->
     <div class="row">
       <section>
         <h2><span class="n">09</span>Acesse</h2>

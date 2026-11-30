@@ -1,10 +1,3 @@
-"""The object store against a real MinIO, in a bucket of its own.
-
-Every run creates a uniquely named bucket and deletes it afterwards, so a developer's
-configured bucket is never read from or written to. The fixture skips when MinIO is
-unreachable and fails instead under COLLECTION_REQUIRE_DB=1, as `db_engine` does.
-"""
-
 import os
 import subprocess
 import sys
@@ -163,8 +156,6 @@ def test_a_platform_session_reads_platform_rows(db, bucket):
         "m.bin", b"m", kind="models", content_type="text/plain"
     )
 
-    # Scoped to the key this test wrote: a platform session deliberately sees every row,
-    # so listing the table would also return whatever a seeded tenant left behind.
     rows = session.scalars(select(StoredObject).where(StoredObject.key == stored.key)).all()
     assert [(row.key, row.tenant_id) for row in rows] == [(stored.key, None)]
 
@@ -220,9 +211,7 @@ def test_a_missing_key_raises_object_store_error_not_a_boto_exception(db, bucket
 def test_empty_endpoint_and_keys_mean_aws_s3_through_the_default_credential_chain(
     monkeypatch,
 ):
-    # Production's configuration: nothing set but the bucket and the region. The client
-    # must go to AWS itself and take whatever credentials the chain yields (here the
-    # environment; on the EC2 box the instance role), never an empty literal key.
+    # Production config: only bucket and region, so credentials come from the AWS chain.
     monkeypatch.setattr(settings, "s3_endpoint_url", "")
     monkeypatch.setattr(settings, "s3_access_key", "")
     monkeypatch.setattr(settings, "s3_secret_key", "")
@@ -264,9 +253,7 @@ def test_an_unreachable_backend_raises_object_store_error():
         store.get("platform/models/x")
 
 
-#: One bucket-using test, run in a subprocess so the other branch of the fixture's
-#: COLLECTION_REQUIRE_DB check can be reached at all: `bucket` is session-scoped and reads
-#: the variable once, before any test in this process runs.
+# Runs in a subprocess: `bucket` is session-scoped and reads COLLECTION_REQUIRE_DB once.
 _PROBE = "tests/test_object_store.py::test_get_returns_exactly_what_put_stored"
 _UNREACHABLE = {"S3_ENDPOINT_URL": "http://127.0.0.1:1"}
 
@@ -307,11 +294,6 @@ def test_the_bucket_fixture_fails_instead_of_skipping_when_the_database_is_requi
 
 @pytest.mark.db
 def test_the_bucket_fixture_fails_when_required_and_the_credentials_are_wrong(bucket):
-    """Reachable but rejecting: the case a reachability check alone would wave through.
-
-    `bucket` is requested so this only runs where MinIO really does answer with the
-    configured keys -- otherwise the subprocess would be refused for the wrong reason.
-    """
     out = _run_probe({"S3_ACCESS_KEY": "wrong", "S3_SECRET_KEY": "also-wrong"}, require_db=True)
 
     assert "1 error" in out

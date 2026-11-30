@@ -1,21 +1,4 @@
-"""The system prompt and the context block: everything the model is allowed to know.
-
-Two rules shape this file.
-
-**The model sees no debt it was not handed.** The context block is built only from
-passages the retriever returned, so an answer that states a figure the knowledge base does
-not contain is detectable -- that is what `faithfulness.py` measures. Giving the model the
-corpus wholesale would make grounding unmeasurable and the hallucination rate unreportable.
-
-**The legal constraints are instructions, not hopes.** CDC art. 42 forbids exposing the
-debtor to ridicule or subjecting them to constraint, and the superendividamento amendments
-restrict contact hours. A model that threatens, or that invents a discount beyond the
-approval limit in `knowledge/limites-de-alcada.md`, creates real liability -- so the prompt
-states the prohibitions explicitly and the escalation path exists for everything else.
-
-`REFUSAL` is a literal token rather than a phrase, because detecting "the model declined"
-by matching prose is a string-matching problem that eventually matches a real answer.
-"""
+"""System prompt and context block; the model sees only retrieved passages."""
 
 from typing import TYPE_CHECKING
 
@@ -25,10 +8,9 @@ from collection.rag.index import Retrieved
 if TYPE_CHECKING:
     from collection.agents.conversation import Conversation
 
-#: Emitted alone when the sources do not support an answer. Handed to a human.
+# A literal token, so detecting a refusal never matches real prose.
 REFUSAL = "NAO_SEI"
 
-#: What the customer should be told while a person takes over.
 HANDOVER = "Vou encaminhar o seu atendimento para uma pessoa da equipe."
 
 SYSTEM_PROMPT = f"""\
@@ -58,16 +40,13 @@ Se o cliente contesta a dívida, pede algo fora dos trechos, ou a resposta exigi
 você não tem: escreva {REFUSAL}.
 """
 
-#: Appended to the system prompt when the reply will be heard, not read. The `Fonte:` line
-#: is still asked for -- it is how the answer's citations are recovered -- and the
-#: responder removes it before the text is spoken.
+# The `Fonte:` line is still requested for citations; the responder strips it before speech.
 SPOKEN_INSTRUCTION = """
 A resposta desta vez será FALADA numa ligação, não lida. Além das regras acima:
 - No máximo {max_words} palavras, sem contar a linha `Fonte:`.
 - Frases completas e simples. Sem listas, títulos, asteriscos ou símbolos.
 """
 
-#: Added to the context when the intent is known, to steer which passage matters most.
 INTENT_HINT = {
     Intent.DEBT_INQUIRY: "O cliente quer saber o que está em aberto.",
     Intent.SECOND_COPY: "O cliente quer a segunda via do boleto.",
@@ -81,7 +60,6 @@ INTENT_HINT = {
 
 
 def format_passages(passages: list[Retrieved]) -> str:
-    """Number the passages and label each with the file it came from, for citation."""
     blocks = []
     for position, hit in enumerate(passages, start=1):
         text = " ".join(hit.text.split())
@@ -95,18 +73,8 @@ def build_user_prompt(
     passages: list[Retrieved],
     history: "Conversation | None" = None,
 ) -> str:
-    """Assemble the turn: the retrieved evidence first, the customer's message last.
-
-    Evidence before question is deliberate. The instruction the model should weigh most is
-    the one closest to where it starts writing, and that instruction is "answer only from
-    the trechos above".
-
-    The thread, when there is one, sits between them and is explicitly marked as context
-    rather than as evidence. A customer saying "entao sao 6 parcelas?" must not license an
-    answer confirming six parcelas -- the trechos decide that, not the fact that somebody
-    typed it. The prompt says so, because a model given a transcript will otherwise treat
-    the customer's own words as a source.
-    """
+    # Evidence first, message last. The thread is marked as non-source so the customer's own
+    # words cannot license an answer.
     if not passages:
         return (
             "TRECHOS:\n(nenhum trecho relevante foi encontrado)\n\n"

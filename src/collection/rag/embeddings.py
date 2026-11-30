@@ -1,25 +1,4 @@
-"""Turning text into vectors, behind an interface so the choice stays reversible.
-
-The default is the multilingual sentence-transformer, because it is the only embedder
-whose vectors mean the same thing in every tenant: TF-IDF is fitted to whatever corpus it
-is given, so its vectors cannot be stored once and compared later. TF-IDF stays as the
-lexical baseline, and it was a deliberate starting point rather than a placeholder:
-
-* it needs no API key, no model download and no GPU, so the pipeline runs in CI and on a
-  fresh clone;
-* character n-grams handle Portuguese morphology (parcelamento/parcelar/parcelas) without a
-  stemmer, which matters because this corpus is Portuguese;
-* it gives the paper a real lexical baseline to measure a neural retriever *against*, and
-  a baseline is only worth having if it is allowed to win. A neural score on its own means
-  little; the same score beside a lexical one over the same questions is a result -- and
-  on this corpus the baseline is the one ahead, which is why the default above is a choice
-  about storing vectors across tenants rather than a claim that it retrieves better.
-  `docs/rag.md` owns the measurement and is the only place the figures live.
-
-`SentenceTransformerEmbedder` is imported lazily so that importing this module stays
-cheap, and the loaded model is cached per process: loading it costs seconds and hundreds
-of megabytes, and an embedder is built per call site.
-"""
+"""Embedders; TF-IDF is corpus-fitted, so only the sentence-transformer is tenant-stable."""
 
 from abc import ABC, abstractmethod
 from functools import cache
@@ -35,8 +14,7 @@ class Embedder(ABC):
     name: str
 
     @abstractmethod
-    def fit(self, texts: list[str]) -> "Embedder":
-        """Learn whatever the representation needs from the corpus."""
+    def fit(self, texts: list[str]) -> "Embedder": ...
 
     @abstractmethod
     def encode(self, texts: list[str]) -> np.ndarray:
@@ -87,15 +65,12 @@ class TfidfEmbedder(Embedder):
 
 @cache
 def _load_model(name: str):
-    """One loaded model per name for the whole process, shared by every embedder."""
     from sentence_transformers import SentenceTransformer
 
     return SentenceTransformer(name)
 
 
 class SentenceTransformerEmbedder(Embedder):
-    """The platform embedder: one model for every tenant, so vectors are comparable."""
-
     name = "sentence-transformer"
 
     def __init__(self, model: str | None = None):

@@ -1,8 +1,5 @@
 """Create platform_models and customer_scores.
 
-Models belong to the platform, so `platform_models` has no tenant; a score belongs to a
-tenant's customer and names the model version that produced it.
-
 Revision ID: 0008
 Revises: 0007
 Create Date: 2026-10-30

@@ -1,15 +1,6 @@
-# Ingress for production. Every hostname comes from the environment (the rendered
-# /opt/tcc/.env, through compose), so nothing here names a domain. Certificates are Let's
-# Encrypt's, obtained and renewed by Caddy on its own, and kept on the data volume so a
-# container restart does not ask for them again and run into the rate limit.
 {
-	# TURN over TLS shares :443 with HTTPS. The layer4 wrapper sees each connection before
-	# the HTTP server does: a TLS ClientHello whose SNI is TURN_DOMAIN has its TLS terminated
-	# here (with the certificate the TURN_DOMAIN site below makes Caddy obtain) and the plain
-	# TURN stream proxied to LiveKit's TURN listener, which runs with `external_tls` for
-	# exactly this. Anything else falls through to the `tls` wrapper and the HTTP server, as
-	# if the layer4 wrapper were not there. The order of the two wrappers is the whole trick:
-	# layer4 must read the raw ClientHello, so it goes first.
+	# layer4 must see the raw ClientHello before `tls`: TURN_DOMAIN SNI is terminated here and
+	# proxied to LiveKit's `external_tls` TURN listener; everything else falls through to HTTPS.
 	servers :443 {
 		listener_wrappers {
 			layer4 {
@@ -24,9 +15,6 @@
 	}
 }
 
-# The application. The call page and its API go to the call server, which holds Whisper and
-# the voice in memory; everything else -- the landing page, /app/chat, the chat API, the
-# scoring API, /docs, /health -- to the API.
 {$APP_DOMAIN} {
 	encode zstd gzip
 
@@ -39,21 +27,16 @@
 	}
 }
 
-# LiveKit signalling: the browser opens a WebSocket here. Media does not pass through Caddy;
-# it goes straight to LiveKit's published UDP/TCP ports, or through TURN when it cannot.
 {$RTC_DOMAIN} {
 	reverse_proxy livekit:7880
 }
 
-# Grafana, from the observability stack (`lgtm`). Grafana asks for a login itself: anonymous
-# access and sign-up are off (see compose.prod.yml), so nothing here needs to guard it.
+# Anonymous access and sign-up are off in compose.prod.yml; Grafana guards itself.
 {$GRAFANA_DOMAIN} {
 	reverse_proxy lgtm:3000
 }
 
-# Not a website. Listed so Caddy obtains and renews a certificate for the TURN name, which
-# the layer4 route above presents. A plain-HTTP visitor on :80 is redirected here and gets
-# an empty 404; a TURN client never reaches this block, layer4 takes it first.
+# Only so Caddy obtains the certificate the layer4 route presents.
 {$TURN_DOMAIN} {
 	respond 404
 }

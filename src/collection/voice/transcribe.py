@@ -1,20 +1,4 @@
-"""Turning a voice note into text, behind an interface so the recogniser stays replaceable.
-
-Two implementations, the same split every other provider seam in this project uses:
-
-* `WhisperTranscriber` is the real one. `faster-whisper` is imported lazily and the extra
-  is optional, so a fresh clone, CI and the whole test suite still run on a machine with
-  no model downloaded -- the discipline `AnthropicClient` and `SentenceTransformerEmbedder`
-  already follow.
-* `ScriptedTranscriber` returns the labelled transcript for a clip. It is the control arm
-  and it cannot be wrong, which is the point: it isolates everything downstream of
-  recognition, so a drop in answer quality can be attributed to the recogniser or to the
-  agent, never ambiguously to both.
-
-Every provider failure becomes `TranscriptionError`. The responsive agent escalates to a
-human when transcription fails, and it cannot do that uniformly if each backend raises its
-own exception type.
-"""
+"""Speech recognition: local Whisper, or a scripted control arm."""
 
 import math
 import re
@@ -25,23 +9,12 @@ from pathlib import Path
 
 from collection.voice.audio import AudioClip, accept, to_wav
 
-#: Transcripts below this confidence are not answered: the agent hands over rather than
-#: act on a guess. The figure is provisional and it is the one number in this module that
-#: no measurement here supports -- calibrating a confidence threshold needs real audio
-#: with known transcripts, which this repository does not contain. It is set where
-#: Whisper's duration-weighted likelihood sits for a clean short pt-BR clip, and
-#: docs/voice.md records it as owed work. The threshold is not what protects the customer
-#: in any case: the sweep shows spoken figures corrupting at word error rates where intent
-#: still classifies correctly, so the protection is reading the figure back, not refusing
-#: the transcript.
+# Uncalibrated: no real labelled audio here. Set near a clean short pt-BR clip's score.
 MIN_CONFIDENCE = 0.55
 
-#: Default model size. `small` is the smallest Whisper checkpoint that handles pt-BR
-#: numerals at all; `tiny` and `base` mangle them badly enough to be useless here.
+# `tiny` and `base` mangle pt-BR numerals.
 DEFAULT_MODEL = "small"
 
-#: Values a customer may speak but the system must never act on without reading them back.
-#: Both notations, because a recogniser emits either: "1.250,00" and "mil duzentos".
 _MONEY = re.compile(
     r"(?:r\$\s*)?\d{1,3}(?:\.\d{3})*(?:,\d{2})?|\b\d+\s*(?:reais|x|vezes|parcelas)\b",
     re.IGNORECASE,
@@ -56,7 +29,7 @@ _SPOKEN_NUMBER = re.compile(
 
 
 class TranscriptionError(RuntimeError):
-    """Recognition failed: no model, unreadable clip, backend error."""
+    pass
 
 
 @dataclass
@@ -74,28 +47,18 @@ class Transcription:
 
     @property
     def real_time_factor(self) -> float:
-        """Seconds of compute per second of audio. Under 1.0 is faster than listening."""
         if self.duration_s <= 0:
             return 0.0
         return (self.latency_ms / 1000) / self.duration_s
 
 
 def spoken_figures(text: str) -> list[str]:
-    """The amounts and instalment counts a transcript claims the customer said."""
     found = [match.group(0).strip() for match in _MONEY.finditer(text)]
     found += [match.group(0).strip() for match in _SPOKEN_NUMBER.finditer(text)]
     return found
 
 
 def needs_confirmation(text: str) -> bool:
-    """Whether a spoken message carries a figure that must be read back before acting.
-
-    This is the rule the error sweep paid for. Recognition degrades gracefully on intent
-    -- "quero parcelar" survives a mangled sentence -- and catastrophically on numbers: a
-    digit lost or transposed turns R$ 1.250,00 into a different debt, and nothing in the
-    transcript marks it as suspect. So an amount heard in audio is treated as a proposal
-    to confirm, never as an instruction to execute.
-    """
     return bool(spoken_figures(text))
 
 
@@ -103,21 +66,15 @@ class Transcriber(ABC):
     name: str
 
     @abstractmethod
-    def transcribe(self, clip: AudioClip) -> Transcription:
-        """Text for this clip, or `TranscriptionError`."""
+    def transcribe(self, clip: AudioClip) -> Transcription: ...
 
     def transcribe_path(self, path: Path | str) -> Transcription:
-        """Accept the file first, then transcribe it. The usual entry point."""
         return self.transcribe(accept(path))
 
 
 @dataclass
 class ScriptedTranscriber(Transcriber):
-    """Returns the labelled transcript for a clip, keyed by file stem.
-
-    The control arm. It never mishears, so every number it reports downstream is the
-    number that was spoken, and any failure after it belongs to the agent.
-    """
+    """Returns the labelled transcript for a clip, keyed by file stem."""
 
     transcripts: dict[str, str] = field(default_factory=dict)
     confidence: float = 1.0
@@ -125,15 +82,7 @@ class ScriptedTranscriber(Transcriber):
     calls: list[str] = field(default_factory=list)
 
     def transcribe_path(self, path: Path | str) -> Transcription:
-        """Stand in for the recogniser without standing in for ffmpeg.
-
-        The base implementation probes and length-checks the clip first, which needs
-        ffmpeg on the machine. That is the right default for a real backend and the wrong
-        one here: tests of the *agent* would then fail on a machine with no decoder, for a
-        reason that has nothing to do with the agent. Decoding is exercised by the audio
-        tests, which skip where ffmpeg is absent. The file still has to exist -- a control
-        arm that invents a transcript for a missing clip would hide a real failure.
-        """
+        # Skips `accept` so agent tests do not need ffmpeg.
         path = Path(path)
         if not path.exists():
             raise TranscriptionError(f"no such audio file: {path}")
@@ -155,13 +104,7 @@ class ScriptedTranscriber(Transcriber):
 
 
 class WhisperTranscriber(Transcriber):
-    """Whisper via `faster-whisper`, running locally on CPU.
-
-    Local on purpose. A voice note is personal data under the LGPD, and sending customer
-    audio to a third-party recognition API is a transfer the thesis would have to justify
-    and the operation would have to disclose. Running the model in-process makes that
-    question disappear, at the cost of latency the evaluation reports honestly.
-    """
+    """Local Whisper: customer audio is LGPD personal data and must not leave the process."""
 
     name = "whisper"
 
@@ -200,10 +143,7 @@ class WhisperTranscriber(Transcriber):
         with tempfile.TemporaryDirectory() as workdir:
             wav = to_wav(clip, Path(workdir) / "clip.wav")
             try:
-                # The samples, not the path. Given a path, faster-whisper 1.2 decodes with
-                # PyAV and passes it an argument PyAV 19 no longer accepts, so every clip
-                # failed as "unintelligible". ffmpeg has already produced 16 kHz mono PCM,
-                # which is exactly the array the model wants, so PyAV is not needed at all.
+                # Samples, not a path: faster-whisper 1.2 decoding via PyAV 19 breaks.
                 segments, info = model.transcribe(
                     _samples(wav), language=self.language, beam_size=self.beam_size
                 )
@@ -224,7 +164,6 @@ class WhisperTranscriber(Transcriber):
 
 
 def _samples(wav: Path):
-    """A 16-bit mono WAV as the float32 array in [-1, 1] Whisper consumes."""
     import wave
 
     import numpy as np
@@ -235,14 +174,7 @@ def _samples(wav: Path):
 
 
 def _confidence(segments: list) -> float:
-    """One number from Whisper's per-segment log probabilities.
-
-    Whisper reports an average log probability per segment and a probability that the
-    segment is not speech at all. Exponentiating the first gives a per-segment likelihood;
-    weighting by duration keeps a half-second "ahn" from outvoting the sentence that
-    matters. An empty result is zero confidence, not an error, because silence is a
-    legitimate thing for a customer to send by accident.
-    """
+    """Duration-weighted exp(avg_logprob) * (1 - no_speech_prob) across segments."""
     if not segments:
         return 0.0
     total = 0.0

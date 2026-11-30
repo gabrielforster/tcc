@@ -1,12 +1,4 @@
-"""Classification metrics for both predictive tasks.
-
-Accuracy is reported because the schedule asks for it, but it is not what decides the
-champion: with a 17% positive class, always predicting the majority already scores 83%.
-Average precision (the area under the precision-recall curve) is the selection criterion,
-because it measures exactly what the active module needs -- how well the ranking puts real
-cases at the top of the queue -- and it does not flatter a model for getting the majority
-class right.
-"""
+"""Classification metrics for both predictive tasks."""
 
 from dataclasses import dataclass, field
 
@@ -22,7 +14,6 @@ from sklearn.metrics import (
     roc_auc_score,
 )
 
-#: Metric used to pick the champion model.
 SELECTION_METRIC = "average_precision"
 
 
@@ -68,11 +59,7 @@ def score(y_true: np.ndarray, y_proba: np.ndarray, threshold: float = 0.5) -> Sc
 
 
 def baseline_scores(y_true: np.ndarray) -> dict[str, float]:
-    """What a model has to beat: always predicting the majority class.
-
-    Reported alongside every result so a high accuracy cannot be mistaken for a useful
-    model.
-    """
+    """What a model has to beat: always predicting the majority class."""
     majority = int(np.mean(y_true) >= 0.5)
     y_pred = np.full_like(y_true, majority)
     return {

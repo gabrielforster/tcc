@@ -1,9 +1,4 @@
-"""Replicate the experiment: every arm, every capacity, every response scenario, per seed.
-
-A replication builds one population and runs every configuration on it. That is the
-pairing the statistics rely on: within a seed, two arms differ only in the arm, never in the
-customers, the model's scores or the random draws that decide how a contact is answered.
-"""
+"""Replicate the experiment: every arm, every capacity, every response scenario, per seed."""
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -12,7 +7,6 @@ from collection.experiment.metrics import Outcome, outcome
 from collection.experiment.population import Population, build_population
 from collection.experiment.simulate import Response, simulate
 
-#: Contacts per day. Unlimited (None) is the automated arms' natural mode; a desk is not.
 CAPACITIES: tuple[int | None, ...] = (2, 4, 8, 16, None)
 #: The main analysis and the two sensitivity scenarios (protocol §6).
 SCENARIOS: dict[str, Response] = {
@@ -39,7 +33,6 @@ class PopulationSummary:
 class Results:
     replications: int
     first_seed: int
-    #: (scenario, arm, capacity) -> one outcome per seed, in seed order.
     outcomes: dict[tuple[str, str, int | None], list[Outcome]] = field(default_factory=dict)
     populations: list[PopulationSummary] = field(default_factory=list)
 

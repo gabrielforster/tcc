@@ -1,6 +1,3 @@
-# None of these are secrets: they go into repository *variables* (Settings > Secrets and
-# variables > Actions > Variables), where the workflows read them as vars.<NAME>.
-
 output "state_bucket" {
   description = "Terraform state bucket (repo variable TF_STATE_BUCKET)."
   value       = aws_s3_bucket.state.bucket

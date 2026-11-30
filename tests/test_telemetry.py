@@ -1,13 +1,4 @@
-"""Telemetry: nothing without a collector, and one connected trace with one.
-
-The first test runs in a subprocess, because OpenTelemetry's providers are process-global
-and settable once: after this module turns telemetry on, no test in the same process could
-observe it off. The rest share in-memory exporters installed once for the module, which
-is the same SDK the servers run, minus the network.
-
-The embedder is a deterministic bag of words, as in `test_web_chat_persistence.py`, so the
-chat tests assert the shape of a trace and not a model download.
-"""
+"""OTel providers are process-global and settable once, so the first test runs in a subprocess."""
 
 import hashlib
 import os
@@ -66,7 +57,6 @@ class BagOfWords(Embedder):
 
 
 def test_without_an_endpoint_nothing_is_installed():
-    """No collector named: no provider, no handler, no middleware, no patched client."""
     script = textwrap.dedent(
         """
         import logging
@@ -139,7 +129,6 @@ def _points(reader: InMemoryMetricReader, name: str) -> list:
 
 
 def _message_trace(exporter: InMemorySpanExporter) -> tuple[object, list]:
-    """The server span of the message request, and every span in its trace."""
     finished = exporter.get_finished_spans()
     server = next(
         s
@@ -176,7 +165,6 @@ def test_a_chat_message_is_one_trace_from_the_request_to_the_responder(spans):
     for step in ("orchestrator.run", "agent.responsive", "retrieval", "responder"):
         assert step in named, sorted(named)
         assert server.name in _ancestry(named[step], by_id), step
-    # Each step inside the one before it: the trace reads as the pipeline does.
     assert _ancestry(named["retrieval"], by_id)[:2] == ["agent.responsive", "orchestrator.run"]
     assert named["responder"].attributes["responder"] == "template"
     assert named["retrieval"].attributes["retriever"] == "VectorIndex"
@@ -195,7 +183,6 @@ def test_no_span_carries_the_message(spans):
 
 @pytest.fixture
 def traced_engine(recorded, db_engine):
-    """The suite's engine with query spans on, for one test, then off again."""
     from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
 
     instrumentor = SQLAlchemyInstrumentor()
@@ -230,7 +217,6 @@ def test_a_chat_message_on_the_record_reaches_the_database_in_the_same_trace(
     by_id = {s.context.span_id: s for s in trace}
     queries = [s for s in trace if "db.system" in s.attributes or "db.system.name" in s.attributes]
     assert queries, sorted({s.name for s in trace})
-    # The pgvector search is a query inside the retrieval span, inside the request.
     inside_retrieval = [q for q in queries if "retrieval" in _ancestry(q, by_id)]
     assert inside_retrieval
     assert server.name in _ancestry(inside_retrieval[0], by_id)
@@ -318,6 +304,6 @@ def test_an_llm_answer_is_a_span_with_token_counts_and_a_failure_counts_a_fallba
     assert tokens["input"] >= 120 and tokens["output"] >= 30
 
     before = fallbacks()
-    answer = responder.respond(QUESTION, Intent.NEGOTIATION, passages)  # out of replies
+    answer = responder.respond(QUESTION, Intent.NEGOTIATION, passages)
     assert answer.responder == "llm:fallback"
     assert fallbacks() == before + 1

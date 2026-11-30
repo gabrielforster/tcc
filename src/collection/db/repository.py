@@ -1,15 +1,4 @@
-"""Reads and writes for one tenant, with the predicate already in them.
-
-The guard in `session.py` is what makes a missing predicate an error; this is what makes
-writing the predicate unnecessary. Every method starts from `select(model).where(tenant_id
-== ...)`, so the narrow path is also the shortest one and nobody has a reason to build a
-statement by hand.
-
-`get` deliberately does not use `Session.get`: that can answer from the identity map
-without issuing a statement, which would hand back a row loaded earlier under another
-scope. Asking the database with the predicate attached means another tenant's row is
-`None` here, not an object that happens to be lying around.
-"""
+"""Reads and writes for one tenant, with the predicate already in them."""
 
 import uuid
 from typing import Any, TypeVar

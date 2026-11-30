@@ -1,14 +1,4 @@
-"""Priority queue for events awaiting an agent.
-
-In-memory and synchronous on purpose: the queue's job in this work is to make the
-scheduling policy explicit and testable, not to be production infrastructure. Swapping it
-for Redis or SQS means implementing `push`/`pop` -- the policy lives here, not in the
-transport.
-
-Ordering is (priority, created_at): responsive work first, and within a priority the
-oldest waits least. Ties break on insertion order so behaviour stays deterministic under
-test.
-"""
+"""In-memory event queue ordered by (priority, created_at, insertion)."""
 
 import heapq
 from collections.abc import Iterator
@@ -33,7 +23,7 @@ class EventQueue:
         self._seen: set[str] = set()
 
     def push(self, event: Event) -> bool:
-        """Enqueue an event. Returns False if this exact event is already queued."""
+        """Returns False if this exact event is already queued."""
         if event.event_id in self._seen:
             return False
         self._seen.add(event.event_id)

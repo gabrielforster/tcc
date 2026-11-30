@@ -1,31 +1,4 @@
-"""Home Credit Default Risk as a source of real payment behavior.
-
-https://www.kaggle.com/competitions/home-credit-default-risk
-
-`installments_payments.csv` is the closest public analogue to our receivables table: one
-row per scheduled installment, with the scheduled date and amount alongside what was
-actually paid and when, and many installments per client. That is exactly the shape tasks
-1 and 2 need, produced by real borrowers instead of by our generator.
-
-Access: the competition data is behind a Kaggle account and its rules must be accepted,
-so the files cannot be downloaded automatically or committed here. Put them in
-`data/raw/home-credit/` (see the error message this source raises) and check the
-competition's licence terms before publishing anything derived from it.
-
-Limitations that must survive into the paper:
-
-* It populates `customers` and `invoices` only -- there are no collection contacts, so the
-  active module cannot be evaluated on it.
-* **There is no absolute calendar.** Every `DAYS_*` column is an offset relative to that
-  client's own application date, and the application dates themselves are not in the data.
-  All offsets are therefore anchored to one shared reference date, which means
-  `reference_date` measures time relative to application, not wall-clock time. The
-  chronological split stays leak-free in that relative ordering, but two consequences
-  follow: seasonality analysis is meaningless on this source, and the split does not
-  reproduce the "train on the past, score the future" calendar that the ERP data would.
-* Consumer lending, not B2B receivables, and a different population from Bank Marketing --
-  the two public sources cannot be joined.
-"""
+"""Home Credit Default Risk as a source of real payment behavior."""
 
 import numpy as np
 import pandas as pd
@@ -53,7 +26,7 @@ automatically.
      kaggle competitions download -c home-credit-default-risk -f installments_payments.csv \\
        -p data/raw/home-credit/"""
 
-# Day 0 of the shared timeline. Arbitrary but fixed, so runs are reproducible.
+# Day 0 of the shared timeline, fixed for reproducibility.
 ANCHOR = pd.Timestamp("2018-06-01")
 
 # The application's stated income bracket stands in for customer size.
@@ -69,8 +42,7 @@ class HomeCreditSource(DataSource):
     provides = frozenset({"customers", "invoices"})
 
     def __init__(self, n_customers: int | None = 5_000, seed: int = 42) -> None:
-        #: The full dataset is 13.6M installment rows; sampling clients keeps a run
-        #: workable. None loads everything.
+        #: The full set is 13.6M installment rows; None loads everything.
         self.n_customers = n_customers
         self.seed = seed
 
@@ -179,6 +151,5 @@ class HomeCreditSource(DataSource):
 
 
 def sample_is_available() -> bool:
-    """Whether the Kaggle files are already in place."""
     directory = settings.dir_raw / DATASET
     return all((directory / f).exists() for f in REQUIRED_FILES)

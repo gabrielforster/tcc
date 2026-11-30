@@ -1,8 +1,5 @@
 """Create versioned knowledge: documents, immutable versions and chunk vectors.
 
-The vector dimension is the platform embedding model's, fixed here as 384; changing the
-model is a migration of its own that re-embeds every chunk.
-
 Revision ID: 0004
 Revises: 0003
 Create Date: 2026-10-30

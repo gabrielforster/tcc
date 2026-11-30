@@ -1,23 +1,4 @@
-"""Interpretability for the champion model.
-
-A collection system makes decisions about people's debts, so "the model said so" is not an
-acceptable answer — not for the operator deciding who to call, and not for the paper. Two
-complementary views are produced:
-
-* **Permutation importance**, computed on the test split. It works for every model family
-  in the comparison and measures what the fitted pipeline actually relies on, rather than
-  an internal split-count that favours high-cardinality features.
-* **SHAP values**, which additionally give the direction of each effect and let a single
-  decision be explained, one receivable at a time.
-
-SHAP is computed with `TreeExplainer` for tree ensembles and the model-agnostic explainer
-otherwise, on a sample of the test split, because the exact computation is expensive and
-the ranking stabilises well before the full split is used.
-
-The charts are objects in the platform store, named after the model version they explain,
-so they sit beside the weights they describe and survive the machine that drew them. The
-Markdown report is a document a developer asked for and goes to `docs/`.
-"""
+"""Interpretability for the champion model."""
 
 import io
 from dataclasses import dataclass
@@ -103,7 +84,6 @@ def shap_table(pipeline, x: pd.DataFrame) -> tuple[pd.DataFrame | None, np.ndarr
         explainer = shap.TreeExplainer(model)
         values = explainer.shap_values(transformed)
     except Exception:
-        # Linear and any other non-tree model.
         explainer = shap.Explainer(model, transformed)
         values = explainer(transformed).values
 

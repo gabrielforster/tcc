@@ -1,28 +1,4 @@
-"""One replication's world: a cohort of receivables, what the system can see of it, and what
-it cannot.
-
-The split between `Visible` and `Latent` is the experiment's leakage rule made structural.
-An arm decides whom to contact from `Visible` only -- amount, due date, the model's risk
-scores -- and is never handed a `Latent`. The simulator holds the other half: the
-customer's propensity (which drives how they answer a contact) and the date they would
-have paid had nobody called (the untreated outcome). An arm that could read either would
-be measured against an oracle of itself.
-
-How a replication is built, for a seed:
-
-1. Generate the synthetic book with the same generator the predictive module trains on,
-   run far enough past the decision day that every untreated payment inside the horizon
-   has happened.
-2. Freeze what was knowable on the decision day `T0`: payments after it are erased,
-   delays are recomputed against it, contacts and agreements after it are dropped.
-3. Train the two champions' families on the labelled rows of that frozen view, and score
-   the cohort -- receivables already issued on `T0` and due in the 30 days after it.
-
-The cohort's untreated outcome comes from the unfrozen book. The generator draws payment
-dates independently of its own contact history, so that date really is the
-no-intervention outcome, which is what lets every arm be measured against the same
-counterfactual.
-"""
+"""One replication's world: a receivable cohort, what the system sees of it, and what it cannot."""
 
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -50,8 +26,7 @@ FOLLOW_UP_DAYS = DEFAULT_THRESHOLD_DAYS
 #: Upper bound on attempts per receivable the random draws are prepared for.
 MAX_DRAWS = 12
 
-#: The champion family per task (docs/model-synthetic-*.md), with their default settings:
-#: tuning per replication would cost minutes and measure the search, not the ranking.
+#: Default settings: tuning per replication would measure the search, not the ranking.
 RANKERS = {
     "propensity": "xgboost + scale_pos_weight",
     "default": "random_forest + class_weight",
@@ -90,14 +65,12 @@ class Population:
     end: date
     visible: list[Visible]
     latent: list[Latent]
-    #: Uniform draws per (receivable, attempt), shared by every arm: common random numbers,
-    #: so two arms that make the same contact see the same answer.
+    #: Common random numbers: arms making the same contact see the same answer.
     draws: np.ndarray
     #: Days between a commitment and the payment, per (receivable, attempt).
     lags: np.ndarray
     mean_propensity: float
-    #: Ranking quality on the cohort, each score against its own task's untreated outcome.
-    #: A sanity check on the freeze: an AUC near 1 would mean the future leaked into the scores.
+    #: An AUC near 1 would mean the future leaked into the scores.
     auc_overdue: float
     auc_default: float
 
@@ -161,9 +134,7 @@ def _rank(task: str, frozen: dict[str, pd.DataFrame], cohort_ids: set[str]) -> p
     pipeline = build_pipeline(candidate, splits)
     pipeline.fit(train.drop(columns=[target]), train[target].to_numpy())
 
-    # Predict on one thread: a forest sums its trees in whatever order the threads finish,
-    # and a last-bit difference in a score is a different ranking on a tie -- a replication
-    # has to be a function of its seed to the bit.
+    # One thread: tree sums are order-dependent and a replication must be bit-reproducible.
     if "n_jobs" in pipeline.named_steps["model"].get_params():
         pipeline.set_params(model__n_jobs=1)
     unlabelled = build_features(task, frozen, labelled=False)

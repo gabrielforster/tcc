@@ -1,21 +1,8 @@
 #!/usr/bin/env bash
-# Grafana's two accounts, from the environment: run inside the `lgtm` container by
-# deploy.sh after every `up`, so Parameter Store stays the one place the passwords live.
-#
-#   docker compose exec -T lgtm bash -s <lgtm/grafana-accounts.sh
-#
-# * admin: GF_SECURITY_ADMIN_PASSWORD only takes effect when Grafana creates its database,
-#   so a password changed in SSM afterwards would be silently ignored. It is reset here,
-#   on the database directly, which works whatever the current password is.
-# * the examiners' Viewer account (GRAFANA_VIEWER_LOGIN, `banca` unless set): created if
-#   missing, its password set from GRAFANA_VIEWER_PASSWORD, and its role pinned to Viewer
-#   -- it can look at every dashboard and explore the data, and change nothing.
-#
-# Grafana has no file provisioning for users, which is why this is a script and not YAML.
-# Passwords go to curl on stdin (`--config -`), never on a command line where `ps` shows
-# them; there is no jq or python in the image, hence the plain-shell JSON.
+# Run inside `lgtm` by deploy.sh. GF_SECURITY_ADMIN_PASSWORD only applies when Grafana
+# creates its database, so the admin password is reset here. Passwords go to curl on stdin
+# to stay out of `ps`; the image has no jq or python.
 set -euo pipefail
-# The request bodies below carry a password; only this process may read them.
 umask 077
 
 admin_password="${GF_SECURITY_ADMIN_PASSWORD:?}"
@@ -32,14 +19,12 @@ for value in "$admin_password" "$viewer_password"; do
   esac
 done
 
-# Grafana starts last in the stack and takes a few seconds to migrate its database.
 for _ in $(seq 90); do
   curl -fsS "$api/health" >/dev/null 2>&1 && break
   sleep 2
 done
 
-# The same home and data paths run-grafana.sh gives the server, or the CLI would open an
-# empty database of its own.
+# Same paths run-grafana.sh uses, or the CLI opens an empty database.
 (
   cd /otel-lgtm/grafana
   GF_PATHS_HOME=/data/grafana GF_PATHS_DATA=/data/grafana/data \
@@ -47,7 +32,6 @@ done
     admin reset-admin-password --password-from-stdin <<<"$admin_password" >/dev/null
 )
 
-# Admin basic auth, given to curl as a config file on stdin.
 call() {
   local method="$1" path="$2" body="${3:-}"
   local args=(-sS -o /tmp/grafana-accounts.out -w '%{http_code}' -X "$method"
@@ -71,8 +55,7 @@ elif [ "$status" != 200 ]; then
 fi
 id="$(grep -o '"id":[0-9]*' /tmp/grafana-accounts.out | head -n1 | cut -d: -f2)"
 
-# Only when the viewer cannot already log in with it: Grafana answers 500 to a "change" to
-# the password the account already has.
+# Grafana answers 500 to setting the password the account already has.
 viewer_ok="$(printf 'user = "%s:%s"\nurl = "%s/user"\n' "$viewer_login" "$viewer_password" "$api" |
   curl -sS -o /dev/null -w '%{http_code}' --config -)"
 if [ "$viewer_ok" != 200 ]; then

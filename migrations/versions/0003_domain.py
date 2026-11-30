@@ -1,8 +1,5 @@
 """Create customers, receivables and internal users.
 
-The first tenant-scoped tables. Each carries `tenant_id` itself, receivables included,
-and the receivable's composite foreign key makes its tenant and its customer's agree.
-
 Revision ID: 0003
 Revises: 0002
 Create Date: 2026-10-30

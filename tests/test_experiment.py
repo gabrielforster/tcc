@@ -1,12 +1,3 @@
-"""The controlled experiment: a function of its seed, blind to what it simulates, lawful.
-
-The tests that matter are the invariants a result would silently depend on. A replication
-must be reproducible from its seed, or a reported interval describes nothing anyone can
-re-run. No arm may contact anyone the rules forbid -- checked by the auditor, which does not
-share code with the policy. And a contact may only ever bring a payment forward: if one
-could delay it, the arms would be measured against a counterfactual they can damage.
-"""
-
 from collections import Counter
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -121,7 +112,6 @@ def test_contacting_recovers_at_least_what_doing_nothing_does(population):
         assert result.violations == 0
 
 
-# -------------------------------------------------------------------------- the freeze
 def test_the_frozen_book_holds_nothing_from_the_decision_day_on():
     raw = SyntheticSource(
         seed=5, n_customers=100, n_invoices=1200, as_of=date(2026, 6, 1)
@@ -153,7 +143,6 @@ def test_unlabelled_features_keep_the_open_book_with_no_target(dataset):
     unlabelled = build_features("propensity", tables, labelled=False)
     assert len(unlabelled) == len(dataset.invoices) > len(labelled)
     assert unlabelled["target_payment_propensity"].isna().all()
-    # The same receivable gets the same features either way: only the population differs.
     shared = labelled["invoice_id"].iloc[0]
     a = labelled[labelled["invoice_id"] == shared].drop(columns=["target_payment_propensity"])
     b = unlabelled[unlabelled["invoice_id"] == shared].drop(columns=["target_payment_propensity"])
@@ -161,12 +150,10 @@ def test_unlabelled_features_keep_the_open_book_with_no_target(dataset):
 
 
 def test_the_rankers_have_no_view_of_the_future(population):
-    # An AUC near 1 is the signature of a leak: the scores knew the outcome.
     assert 0.5 < population.auc_overdue < 0.95
     assert 0.5 < population.auc_default < 0.95
 
 
-# --------------------------------------------------------------------------- the audit
 def _contact(moment: datetime, attempt: int = 1, index: int = 0, customer: str = "C1") -> Contact:
     return Contact(
         day=moment.date(),
@@ -201,7 +188,6 @@ def test_the_auditor_catches_what_the_policy_should_have_refused():
     assert found["after_opt_out"] == 1
 
 
-# ----------------------------------------------------------------- statistics and report
 def test_the_paired_interval_brackets_the_mean_and_signs_the_effect():
     a = np.array([0.60, 0.62, 0.65, 0.61, 0.63])
     b = a - 0.02
@@ -228,7 +214,6 @@ def test_rewriting_the_report_keeps_the_reading_around_the_tables(tmp_path):
     assert (tmp_path / "images" / "experiment-capacity.png").exists()
 
 
-# ------------------------------------------------------------------------ concurrency
 def test_the_concurrency_check_holds_conversations_against_a_served_app(tmp_path):
     levels = load.run_load((3,), turns=2)
     level = levels[0]

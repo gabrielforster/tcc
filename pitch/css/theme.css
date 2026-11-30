@@ -1,30 +1,22 @@
-/* ============================================================
-   Sistema Multiagente de Cobrança — pitch theme
-   Deep-blue editorial minimalism
-   ============================================================ */
-
 :root {
-  /* palette */
-  --paper:        #f6f5ef;   /* warm off-white background      */
-  --paper-2:      #fbfaf6;   /* card / raised surface          */
-  --ink:          #0c1a23;   /* near-black blue ink            */
-  --muted:        #5a6770;   /* secondary text                 */
+  --paper:        #f6f5ef;
+  --paper-2:      #fbfaf6;
+  --ink:          #0c1a23;
+  --muted:        #5a6770;
   --hairline:     rgba(12, 26, 35, 0.12);
   --hairline-2:   rgba(12, 26, 35, 0.22);
 
-  --blue:        #074d71;   /* primary deep blue accent       */
+  --blue:        #074d71;
   --blue-600:    #053a56;
   --blue-300:    #4f97bd;
-  --blue-tint:   #e4eef4;   /* pale blue fill                 */
-  --alert:        #b4541f;   /* clay — used sparingly (trends) */
+  --blue-tint:   #e4eef4;
+  --alert:        #b4541f;
 
-  /* type */
   --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
   --font-body:    'IBM Plex Sans', system-ui, sans-serif;
   --font-mono:    'IBM Plex Mono', ui-monospace, monospace;
 }
 
-/* ---------- deck base ---------------------------------------- */
 html, body { background: var(--paper); }
 
 .reveal {
@@ -45,7 +37,6 @@ html, body { background: var(--paper); }
   justify-content: flex-start;
 }
 
-/* subtle paper grain / atmosphere via layered radial tints */
 .reveal-viewport {
   background:
     radial-gradient(120% 90% at 12% -10%, rgba(7,77,113,0.05), transparent 55%),
@@ -53,7 +44,6 @@ html, body { background: var(--paper); }
     var(--paper);
 }
 
-/* ---------- shared type components --------------------------- */
 .kicker {
   font-family: var(--font-mono);
   font-size: 15px;
@@ -103,10 +93,8 @@ html, body { background: var(--paper); }
 }
 .source { margin-top: 30px; }
 
-/* spacer that pushes following content to the bottom */
 .grow { flex: 1 1 auto; }
 
-/* ---------- slide 1 : cover ---------------------------------- */
 .cover { justify-content: center; }
 .cover .kicker { margin-bottom: 30px; }
 .cover h1.headline {
@@ -149,7 +137,6 @@ html, body { background: var(--paper); }
   margin-bottom: 3px;
 }
 
-/* ---------- big stats --------------------------------------- */
 .stat-row { display: flex; gap: 64px; align-items: flex-end; margin: 10px 0 4px; flex-wrap: wrap; }
 .stat .num {
   font-family: var(--font-display);
@@ -181,7 +168,6 @@ html, body { background: var(--paper); }
   gap: 8px;
 }
 
-/* ---------- point lists (problem / innovation) -------------- */
 .points { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 22px; }
 .points.cols2 { grid-template-columns: 1fr 1fr; gap: 26px 52px; }
 .point { display: grid; grid-template-columns: 44px 1fr; gap: 18px; align-items: start; }
@@ -197,11 +183,9 @@ html, body { background: var(--paper); }
 .point .t { display: block; font-family: var(--font-display); font-weight: 600; font-size: 23px; color: var(--ink); letter-spacing: -0.01em; }
 .point .d { display: block; font-size: 19px; color: var(--muted); line-height: 1.35; margin-top: 3px; }
 
-/* ---------- two-column generic ------------------------------ */
 .cols { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 56px; align-items: center; }
 .cols.diagram-right { grid-template-columns: 0.78fr 1.22fr; }
 
-/* ---------- diagram canvas ---------------------------------- */
 .figure { width: 100%; }
 .figure svg { width: 100%; height: auto; display: block; overflow: visible; }
 .fig-cap {
@@ -212,7 +196,6 @@ html, body { background: var(--paper); }
   margin-top: 16px;
 }
 
-/* SVG diagram language ------------------------------------- */
 .dg-node    { fill: var(--paper-2); stroke: var(--hairline-2); stroke-width: 1.5; }
 .dg-node-em { fill: var(--blue);   stroke: var(--blue);      stroke-width: 1.5; }
 .dg-node-tint { fill: var(--blue-tint); stroke: var(--blue-300); stroke-width: 1.5; }
@@ -234,7 +217,6 @@ html, body { background: var(--paper); }
 .dg-chip-tx { font-family: var(--font-mono); font-size: 12.5px; letter-spacing: 0.02em; fill: var(--ink); }
 .dg-band { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; fill: var(--muted); }
 
-/* ---------- diagram slides (figure-led) ---------------------- */
 .slide-fig { padding-top: 50px; padding-bottom: 46px; }
 .slide-fig .kicker { margin-bottom: 18px; }
 .slide-fig h2.headline { font-size: 44px; margin-bottom: 10px; max-width: 26ch; }
@@ -247,7 +229,6 @@ html, body { background: var(--paper); }
 .slide-fig .figure svg { width: 100%; max-width: 1120px; max-height: 470px; }
 .slide-fig .fig-cap { margin-top: 18px; text-align: center; }
 
-/* ---------- closing slide ----------------------------------- */
 .rq {
   font-family: var(--font-display);
   font-weight: 500;
@@ -265,7 +246,6 @@ html, body { background: var(--paper); }
 .impact .it .k { font-family: var(--font-mono); font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); display: block; margin-bottom: 6px; }
 .impact .it .v { font-family: var(--font-display); font-weight: 600; font-size: 24px; color: var(--blue); }
 
-/* ---------- fixed chrome ------------------------------------ */
 .deck-brand {
   position: fixed;
   top: 26px; left: 30px;
@@ -288,10 +268,8 @@ html, body { background: var(--paper); }
 .reveal .progress { color: var(--blue); height: 3px; }
 .reveal .controls { color: var(--blue); }
 
-/* print/pdf: keep brand off the corner overlap */
 @media print { .deck-brand { display: none; } }
 
-/* PDF export (open index.html?print-pdf, then Save as PDF) — 16:9 landscape */
 @page { size: 1280px 720px; margin: 0; }
 @media print {
   .reveal .slides section { justify-content: center; }

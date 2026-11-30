@@ -1,29 +1,4 @@
-"""Knowledge as immutable versions, so "what did the agent see?" stays answerable.
-
-A document that is edited in place rewrites the history of every answer that cited it:
-months later the passage a customer was quoted no longer exists, and nobody can say what
-the agent was shown. So the document row holds only identity (title, path, audience) and a
-pointer to its current version; the text lives in `KnowledgeVersion`, which is never
-updated, and an edit is a new version with its own chunks. A past answer cites a chunk
-and the chunk still says what it said.
-
-Vectors are stored per chunk and computed once, at publish time, with the platform's one
-embedding model. That is why they can live in a shared table at all: a TF-IDF vocabulary
-is fitted per corpus, so the same sentence meant different vectors in different tenants
-and any edit invalidated all of them. A fixed model gives every tenant the same space.
-Changing the model re-embeds every chunk, which makes it a migration and not a setting.
-
-`Audience` is a column here because internal-only knowledge -- discount ceilings,
-escalation triggers -- must never reach the context a customer-facing answer is generated
-from. The retriever filters on it; it lives on the document because a version of an
-internal document is just as internal.
-
-Every table carries its own `tenant_id` and the composite foreign keys make the tenants
-agree, for the reason given in `customer.py`: a chunk reachable only through its version
-would be filtered by nothing when queried directly. There are deliberately no
-relationships: the document and its current version point at each other, and a lazy load
-across that cycle would hide queries the guard should see written out.
-"""
+"""Knowledge as immutable versions, so "what did the agent see?" stays answerable."""
 
 import enum
 import uuid
@@ -56,9 +31,7 @@ class KnowledgeDocument(TenantScoped, Base):
         UniqueConstraint("tenant_id", "path"),
         # The target of `KnowledgeVersion`'s composite foreign key.
         UniqueConstraint("tenant_id", "id"),
-        # `use_alter`: the two tables point at each other, so this one is added after both
-        # exist. It is NULL until the first version is written, and a NULL column is not
-        # checked, which is what lets the document be inserted first.
+        # use_alter: the tables reference each other; NULL until the first version.
         ForeignKeyConstraint(
             ["tenant_id", "current_version_id"],
             ["knowledge_versions.tenant_id", "knowledge_versions.id"],

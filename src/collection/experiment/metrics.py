@@ -1,11 +1,4 @@
-"""What a run achieved, and the statistics that compare two arms over replications.
-
-The outcome is read over the receivables that are **at risk** -- not paid by their due date
-had nobody done anything. That denominator is the same for every arm in a replication, so
-a difference in recovery is a difference the arm made, not a difference in what it was
-asked to recover. Self-cure counts towards every arm alike; `incremental` is what is left
-after subtracting it, which is the number an operation actually buys.
-"""
+"""What a run achieved, and the statistics that compare two arms over replications."""
 
 from dataclasses import dataclass
 
@@ -29,8 +22,7 @@ class Outcome:
     recovered_30_amount: float
     #: Recovered at-risk amount over at-risk amount, by the end of the horizon.
     recovery_rate: float
-    #: The same, counting only payments within 30 days of the due date -- the propensity
-    #: task's window, and the one where a contact's timing shows.
+    #: The same, counting only payments within 30 days of the due date.
     recovery_rate_30: float
     #: Days from due date to payment over the at-risk book, unpaid counted as the horizon.
     days_outstanding: float

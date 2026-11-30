@@ -1,11 +1,3 @@
-"""RAG pipeline: chunking, loading, indexing and retrieval evaluation.
-
-Retrieval is tested separately from generation on purpose. An agent that invents an answer
-because nothing relevant was retrieved has a retrieval failure, not a generation one, and
-keeping the two measurable apart is what makes the eventual hallucination numbers mean
-anything.
-"""
-
 import hashlib
 import json
 import re
@@ -31,13 +23,6 @@ LONG_PARAGRAPH = " ".join(f"palavra{i}" for i in range(1200))
 
 
 class _WordHashEmbedder(Embedder):
-    """Deterministic and offline: each word hashes to one dimension, so overlap is cosine.
-
-    The database arm is tested for ranking and filtering, not for how good the pretrained
-    model is -- that is what the measurement in docs/rag.md reports. Hashing keeps the
-    suite from downloading hundreds of megabytes to assert on an ordering.
-    """
-
     name = "word-hash"
 
     def fit(self, texts):
@@ -56,7 +41,6 @@ class _WordHashEmbedder(Embedder):
 
 @pytest.fixture
 def pg_scope(db, monkeypatch):
-    """A tenant scope whose published chunks are embedded without loading a model."""
     from sqlalchemy.orm import Session
 
     from collection.db.models import Tenant
@@ -101,7 +85,6 @@ def index(corpus):
     return VectorIndex().add_documents(load_directory(corpus)).build()
 
 
-# ----------------------------------------------------------------------- chunking
 def test_a_short_document_stays_a_single_chunk():
     chunks = chunk_text("Um paragrafo curto.\n\nE outro.", document_id="d")
     assert len(chunks) == 1
@@ -115,8 +98,6 @@ def test_an_oversized_document_is_split_within_the_configured_size():
 
 
 def test_text_with_no_sentence_boundaries_is_still_split():
-    """Extracted PDF text often arrives as one unpunctuated run; it must not pass through
-    whole and blow the model's context budget."""
     unpunctuated = " ".join(f"token{i}" for i in range(900))
     chunks = chunk_text(unpunctuated, document_id="d", max_words=200, overlap=0)
     assert len(chunks) >= 5
@@ -132,7 +113,6 @@ def test_consecutive_chunks_overlap_so_context_is_not_cut_at_the_seam():
 
 
 def test_chunking_keeps_paragraphs_whole_where_they_fit():
-    """A chunk ending mid-sentence retrieves badly and reads worse when quoted back."""
     text = "Primeiro paragrafo completo.\n\nSegundo paragrafo completo."
     chunks = chunk_text(text, document_id="d", max_words=100)
     assert split_paragraphs(chunks[0].text) == split_paragraphs(text)
@@ -143,7 +123,6 @@ def test_metadata_travels_with_every_chunk():
     assert all(chunk.metadata["format"] == "md" for chunk in chunks)
 
 
-# ------------------------------------------------------------------------ loading
 def test_a_directory_loads_every_supported_format(corpus):
     documents = load_directory(corpus)
     formats = {doc.metadata["format"] for doc in documents}
@@ -153,12 +132,10 @@ def test_a_directory_loads_every_supported_format(corpus):
 def test_each_csv_row_becomes_its_own_retrievable_document(corpus):
     documents = [d for d in load_directory(corpus) if d.metadata["format"] == "csv"]
     assert len(documents) == 3
-    # Column names are kept in the text so a row reads standalone.
     assert "parcelas" in documents[0].text
 
 
 def test_csv_rows_report_the_file_they_came_from(corpus):
-    """A customer is cited a document, not a row number."""
     rows = [d for d in load_directory(corpus) if d.metadata["format"] == "csv"]
     assert all(row.root_id == "tabela.csv" for row in rows)
     assert rows[0].document_id != rows[1].document_id
@@ -177,11 +154,7 @@ def test_an_unsupported_file_type_is_rejected(tmp_path):
 
 
 def _pdf(pages: list[str]) -> bytes:
-    """A minimal valid PDF, one Helvetica text line per page, xref offsets computed.
-
-    Written by hand because nothing in the dependency set writes PDFs, and a fixture file
-    would hide what the parser is being asked to read.
-    """
+    """Hand-written: nothing in the dependency set writes PDFs."""
     kids = " ".join(f"{3 + 2 * i} 0 R" for i in range(len(pages)))
     objects = [
         "<< /Type /Catalog /Pages 2 0 R >>",
@@ -254,7 +227,6 @@ def test_a_pdf_and_a_docx_are_retrievable_once_indexed(tmp_path):
     assert index.search("parcelamento em 12 vezes", top_k=1)[0].document_id == "politica.pdf"
 
 
-# ---------------------------------------------------------------------- embedding
 def test_vectors_are_unit_normalised_so_cosine_is_a_dot_product():
     embedder = TfidfEmbedder().fit(["cobranca de boleto", "parcelamento da divida"])
     vectors = embedder.encode(["cobranca"])
@@ -268,7 +240,6 @@ def test_tfidf_must_see_the_corpus_before_encoding():
 
 
 def test_character_ngrams_match_portuguese_inflection():
-    """parcelamento/parcelar/parcelas should land near each other without a stemmer."""
     embedder = TfidfEmbedder().fit(
         ["opcoes de parcelamento da divida", "prazo de entrega do produto"]
     )
@@ -284,11 +255,9 @@ def test_an_unknown_embedder_is_rejected_by_name():
         get_embedder("magic")
 
 
-# ------------------------------------------------------------------------ index
 def test_search_returns_the_document_that_answers_the_question(index):
     assert index.search_documents("posso pagar com pix?", top_k=1) == ["faq.md"]
-    # Within the top 2 rather than first: see the known weakness of the lexical baseline
-    # on short questions, documented in docs/rag.md.
+    # Top 2, not first: a known weakness of the lexical baseline (docs/rag.md).
     assert "politica.md" in index.search_documents("voces ligam no domingo?", top_k=2)
 
 
@@ -316,13 +285,11 @@ def test_an_index_round_trips_through_disk(index, tmp_path):
 
 def test_stats_report_the_file_level_document_count(index):
     stats = index.stats()
-    # Three CSV rows collapse to one document.
     assert stats["documents"] == 3
     assert stats["chunks"] >= 3
     assert stats["embedder"] == "tfidf"
 
 
-# -------------------------------------------------------------------- evaluation
 def test_retrieval_metrics_are_computed_against_labelled_questions(index):
     questions = [
         Question(question="posso pagar com pix?", relevant=frozenset({"faq.md"})),
@@ -342,7 +309,6 @@ def test_a_question_nothing_answers_is_reported_as_a_miss(index):
 
 
 def test_mrr_distinguishes_first_place_from_fifth(index):
-    """precision@5 hides where in the list the answer sat; MRR does not."""
     question = [Question(question="posso pagar com pix?", relevant=frozenset({"faq.md"}))]
     assert evaluate(index, question, k=5).mrr == pytest.approx(1.0)
     wrong = [Question(question="posso pagar com pix?", relevant=frozenset({"tabela.csv"}))]
@@ -368,7 +334,6 @@ def test_questions_load_from_the_labelled_file(tmp_path):
 
 
 def test_the_shipped_knowledge_base_answers_its_own_questions():
-    """Guards the real corpus, not a fixture: a bad edit to a policy file shows up here."""
     from collection.config import settings
 
     index = VectorIndex().add_documents(load_directory(settings.dir_knowledge)).build()
@@ -378,10 +343,7 @@ def test_the_shipped_knowledge_base_answers_its_own_questions():
     assert scores.mrr >= 0.7
 
 
-# ------------------------------------------------- evaluating the serving retriever
 class _FixedRetriever:
-    """Returns a scripted ranking, so the metrics can be checked against arithmetic."""
-
     def __init__(self, ranking: list[str]) -> None:
         self.ranking = ranking
 
@@ -390,7 +352,6 @@ class _FixedRetriever:
 
 
 def test_the_metrics_are_arithmetic_on_a_scripted_ranking():
-    """Pins the metric definitions themselves, with no retriever in the way."""
     questions = [Question(question="q", relevant=frozenset({"b.md"}))]
     scores = evaluate(_FixedRetriever(["a.md", "b.md", "c.md"]), questions, k=3)
     assert scores.recall == pytest.approx(1.0)
@@ -399,11 +360,6 @@ def test_the_metrics_are_arithmetic_on_a_scripted_ranking():
 
 
 def test_both_retrievers_satisfy_the_contract_the_evaluation_measures_through(index):
-    """The comparison in docs/rag.md is only honest if both arms run the same metric code.
-
-    That is what `DocumentRetriever` is for, so this asks the question directly rather than
-    waiting for a measurement run to fail half way through one arm.
-    """
     from collection.rag.retriever import PgVectorRetriever
 
     assert isinstance(index, DocumentRetriever)
@@ -412,7 +368,6 @@ def test_both_retrievers_satisfy_the_contract_the_evaluation_measures_through(in
 
 
 def test_withholding_a_document_restricts_the_labels_and_drops_what_it_alone_answered():
-    """A question only an internal document answers is not a miss, it is out of scope."""
     questions = [
         Question(question="both", relevant=frozenset({"faq.md", "limites.md"})),
         Question(question="internal only", relevant=frozenset({"limites.md"})),
@@ -424,12 +379,6 @@ def test_withholding_a_document_restricts_the_labels_and_drops_what_it_alone_ans
 
 @pytest.mark.db
 def test_the_pgvector_retriever_ranks_whole_documents_for_the_evaluation(db, pg_scope):
-    """Several chunks of one document must not crowd the ranking the metrics see.
-
-    The long document chunks into more than `top_k` pieces, every one of them closer to
-    the query than the other document, so a retriever that did not dedupe to documents
-    would return it twice and never reach `politica.md` at all.
-    """
     from collection.db.models import KnowledgeChunk
     from collection.rag.retriever import PgVectorRetriever
 
@@ -445,13 +394,6 @@ def test_the_pgvector_retriever_ranks_whole_documents_for_the_evaluation(db, pg_
 
 @pytest.mark.db
 def test_an_internal_document_is_invisible_to_the_evaluated_retriever(db, pg_scope):
-    """Why the two arms are not scored over the same corpus, stated as a test.
-
-    `limites-de-alcada.md` is published INTERNAL, so a question the shipped set answers
-    only from it is an unavoidable miss for this arm. The comparison in docs/rag.md
-    reports a customer-visible subset for exactly this reason, and this test is what keeps
-    that caveat from quietly becoming untrue.
-    """
     from collection.db.models import Audience
     from collection.rag.retriever import PgVectorRetriever
 

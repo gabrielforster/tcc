@@ -1,10 +1,4 @@
-# App object storage in prod (MinIO plays this part locally): raw/interim frames, trained
-# models and metrics, plots, and call audio if it is ever persisted. The account id in the
-# name makes it globally unique without a random suffix, so the name is predictable.
-#
-# No server access logging (Trivy AVD-AWS-0089): it needs a second bucket for the logs,
-# and the only reader/writer is the instance role, whose activity the app's own
-# traces and logs (Grafana stack) already cover.
+# No access logging: the instance role is the only reader/writer and the app traces it.
 #trivy:ignore:AVD-AWS-0089
 resource "aws_s3_bucket" "app" {
   bucket = "tcc-app-${data.aws_caller_identity.current.account_id}"
@@ -17,8 +11,7 @@ resource "aws_s3_bucket_versioning" "app" {
   }
 }
 
-# SSE-S3: the instance role is the only reader, so a customer-managed key would add cost
-# without narrowing who can read (Trivy AVD-AWS-0132).
+# SSE-S3: a CMK would not narrow who can read.
 #trivy:ignore:AVD-AWS-0132
 resource "aws_s3_bucket_server_side_encryption_configuration" "app" {
   bucket = aws_s3_bucket.app.id
@@ -48,8 +41,6 @@ resource "aws_s3_bucket_ownership_controls" "app" {
 resource "aws_s3_bucket_lifecycle_configuration" "app" {
   bucket = aws_s3_bucket.app.id
 
-  # Versioning is there to undo a bad overwrite, not to archive; a re-trained model or a
-  # re-ingested frame otherwise keeps every old copy forever.
   rule {
     id     = "expire-old-versions"
     status = "Enabled"
@@ -64,9 +55,8 @@ resource "aws_s3_bucket_lifecycle_configuration" "app" {
     }
   }
 
-  # Call audio is personal data (LGPD) and is kept no longer than its transcript. Keys are
-  # tenants/<id>/<kind>/<name>, and a lifecycle prefix cannot wildcard the tenant id, so the
-  # rule matches an object tag instead: the uploader must tag audio `kind=call-audio`.
+  # LGPD: call audio lives no longer than its transcript. Lifecycle prefixes cannot wildcard
+  # the tenant id, so uploads must tag audio `kind=call-audio`.
   rule {
     id     = "expire-call-audio"
     status = "Enabled"

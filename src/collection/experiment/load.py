@@ -1,23 +1,4 @@
-"""Hold many conversations at once against the served chat, and measure what that costs.
-
-The schedule's operational target is "≥ 100 concurrent interactions". This puts N customers
-on the chat channel at the same instant -- each opens a session and then holds a short
-conversation, one message after another, the way a person types -- and records every
-request's latency and status.
-
-Two choices make the number mean something:
-
-* **The server is a separate process.** A client and a server sharing one interpreter
-  share its lock, and the latency measured would be partly the client's. `serve` is the
-  child's entry point; it builds the same app `collection serve` does.
-* **The chat runs on the in-memory store with the template responder.** That is the path
-  a fresh clone serves, so the measurement needs no database and no API key -- and it is
-  stated as such in the report, because an LLM call per turn would add its own latency on
-  top and nothing here measures it.
-
-Only the standard library is used on the client side, so the check runs wherever the
-package does.
-"""
+"""Hold many conversations at once against the served chat, and measure what that costs."""
 
 import json
 import socket
@@ -97,8 +78,7 @@ class Level:
 
 def _post(url: str, body: dict, timeout: float) -> tuple[int, dict | None, float]:
     data = json.dumps(body).encode()
-    # S310 warns about `file:` and custom schemes; every URL here is the
-    # http://127.0.0.1:<port> that `run_load` builds for the server it started.
+    # Only the loopback URL `run_load` builds.
     request = urllib.request.Request(  # noqa: S310
         url, data=data, headers={"Content-Type": "application/json"}, method="POST"
     )
@@ -136,7 +116,7 @@ def run_level(
     out: list[Sample] = []
     threads = []
     for n in range(conversations):
-        # Each customer says something different; deterministic, so a rerun is the same load.
+        # Deterministic, so a rerun is the same load.
         texts = [messages[(n * turns + t) % len(messages)] for t in range(turns)]
         thread = threading.Thread(
             target=_conversation, args=(base, texts, barrier, out, timeout), daemon=True

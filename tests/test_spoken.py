@@ -1,5 +1,3 @@
-"""Replies shaped for the ear: short enough to sit through, still nothing but the documents."""
-
 import json
 import math
 import struct
@@ -55,8 +53,6 @@ def _passage(text: str, document_id: str = "doc.md") -> Retrieved:
 
 
 class Capturing(Responder):
-    """Records the budget each turn arrived with."""
-
     name = "capturing"
 
     def __init__(self) -> None:
@@ -67,7 +63,6 @@ class Capturing(Responder):
         return Answer(text="ok", citations=[p.document_id for p in passages])
 
 
-# --------------------------------------------------------------------- the budget
 def test_the_word_budget_is_derived_from_the_slowest_measured_rate():
     assert int(REPLY_TARGET_S * SLOWEST_WORDS_PER_SECOND) == REPLY_MAX_WORDS
     assert VoiceCallChannel.capabilities.max_reply_words == REPLY_MAX_WORDS
@@ -75,14 +70,12 @@ def test_the_word_budget_is_derived_from_the_slowest_measured_rate():
 
 
 def test_every_sentence_of_the_corpus_fits_the_budget_on_its_own(index):
-    """`select` speaks an over-long first sentence anyway; the corpus must not have one."""
     for chunk in index.chunks:
         for sentence in sentences_of(_passage(chunk.text, chunk.document_id)):
             assert sentence.words <= REPLY_MAX_WORDS, sentence.text
 
 
 def test_spoken_words_count_what_a_synthesiser_says_not_what_split_finds():
-    # An identifier is three words aloud, a decimal is two numbers, "%" is "por cento".
     assert spoken_words("entrada_minima_percentual: 1.5%") == 3 + 2 + 2
     assert spoken_words("A segunda via sai aqui.") == 5
 
@@ -92,7 +85,6 @@ def test_speaking_rates_are_words_over_seconds():
     assert rates == pytest.approx([3 / (len("um dois três") * 0.1)], rel=0.01)
 
 
-# ---------------------------------------------------------------- the selection
 def test_a_passage_is_read_without_headings_or_list_markers():
     passage = _passage(
         "# Política\n\n## Prazos\n\nO prazo é de dois dias.\nSem exceções.\n\n"
@@ -130,7 +122,6 @@ def test_a_first_sentence_longer_than_the_budget_is_still_spoken():
     assert len(select("segunda via", [passage], max_words=5)) == 1
 
 
-# ------------------------------------------------------------- the template arm
 def test_a_spoken_template_reply_fits_and_quotes_only_the_passages(index):
     agent = ResponsiveAgent(index=index)
     spoken = 0
@@ -159,7 +150,6 @@ def test_without_a_budget_the_template_reply_is_unchanged(index):
 
 
 def test_a_budget_changes_neither_the_handover_nor_the_escalation(index):
-    # Separate agents: the unclear-message counter is per customer and would carry over.
     for question in _questions():
         read = ResponsiveAgent(index=index).answer(question)
         heard = ResponsiveAgent(index=index).answer(question, max_words=REPLY_MAX_WORDS)
@@ -179,7 +169,6 @@ def test_a_budget_changes_neither_the_handover_nor_the_escalation(index):
     assert not none.grounded
 
 
-# ----------------------------------------------------------------- the LLM arm
 def test_the_llm_is_told_the_budget_and_its_citation_line_is_not_spoken():
     client = ScriptedClient(replies=["A segunda via sai nesta conversa.\nFonte: faq.md"])
     passage = _passage("## Segunda via\n\nA segunda via sai nesta conversa.", "faq.md")
@@ -218,7 +207,6 @@ def test_without_a_budget_the_llm_prompt_is_unchanged():
     assert "FALADA" not in system
 
 
-# ------------------------------------------------------------- the agent seam
 def _audio_event(budget: int | None, path: str = "x.wav") -> Event:
     payload: dict[str, object] = {"audio_path": path}
     if budget is not None:

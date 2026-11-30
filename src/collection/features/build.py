@@ -1,18 +1,4 @@
-"""Feature engineering and temporal split (deliverable 5 of the schedule).
-
-Two feature tables, one per predictive task:
-
-* Task 1 -- payment propensity. Population: already-due receivables. Reference date: the
-  due date. Target: settled within 30 days of the due date.
-* Task 2 -- future default. Population: receivables not yet due at decision time.
-  Reference date: the issue date. Target: goes past 60 days late without settling.
-
-The rule that governs this module: **no feature may use information dated after
-`reference_date`**. Customer history is assembled with `expanding().shift(1)` over prior
-receivables, and events/agreements enter through `merge_asof`, which only ever looks
-backwards. The split is chronological (70/15/15) for the same reason: evaluate on a future
-period, the way the system runs in production.
-"""
+"""Feature engineering and temporal split (deliverable 5 of the schedule)."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -59,7 +45,6 @@ class Splits:
         return pd.DataFrame(rows)
 
 
-# ------------------------------------------------------------------------ history
 def _invoice_history(invoices: pd.DataFrame, order_column: str) -> pd.DataFrame:
     """Customer history aggregates, always excluding the current receivable."""
     d = invoices.sort_values(["customer_id", order_column]).copy()
@@ -147,20 +132,10 @@ def _contact_history(
     return ref[["invoice_id", *columns]]
 
 
-# ----------------------------------------------------------------------- features
 def build_features(
     task: str, tables: dict[str, pd.DataFrame], *, labelled: bool = True
 ) -> pd.DataFrame:
-    """Assemble the feature table for one of the two predictive tasks.
-
-    `tables` are the anonymized frames, handed in rather than read from a path: where
-    they come from (a tenant's object storage, a test) is the caller's decision.
-
-    `labelled=False` keeps the receivables whose outcome is not observable yet and leaves
-    their target empty. That is the population a model is *applied* to -- the open book on
-    the day of the decision -- and the features are the same ones, built from the same
-    past, so nothing about it loosens the leakage rule.
-    """
+    """Assemble the feature table for one of the two predictive tasks."""
     if task not in TASKS:
         raise ValueError(f"task must be one of {TASKS}")
 
@@ -175,9 +150,7 @@ def build_features(
     for col in ("issue_date", "due_date", "payment_date"):
         invoices[col] = pd.to_datetime(invoices[col])
 
-    # The dataset's "today": the last observed fact. Using the largest due date would
-    # include not-yet-due receivables and censor payments still to come, inflating the
-    # negative class near the end of the period.
+    # Last observed fact; the max due date would censor payments still to come.
     as_of = invoices["payment_date"].max()
     if pd.isna(as_of):
         as_of = invoices["due_date"].max()
@@ -186,10 +159,8 @@ def build_features(
     d = _invoice_history(invoices, reference_column)
     d["reference_date"] = d[reference_column]
 
-    # Population and target ---------------------------------------------------
     if task == "propensity":
         window = pd.Timedelta(days=PROPENSITY_WINDOW_DAYS)
-        # Only receivables whose outcome is already observable within the window.
         if labelled:
             d = d[d["due_date"] + window <= as_of]
         paid_in_window = d["payment_date"].notna() & (d["payment_date"] <= d["due_date"] + window)
@@ -205,7 +176,6 @@ def build_features(
     if not labelled:
         d[target] = np.nan
 
-    # Attributes of the receivable itself -------------------------------------
     d["term_days"] = (d["due_date"] - d["issue_date"]).dt.days
     d["due_month"] = d["due_date"].dt.month
     d["due_weekday"] = d["due_date"].dt.dayofweek
@@ -244,7 +214,6 @@ def build_features(
     ]
     columns = list(dict.fromkeys(columns))
     output = d[columns].sort_values("reference_date").reset_index(drop=True)
-    # A customer with no history: zero prior invoices, neutral metrics at zero.
     output[history_columns] = output[history_columns].fillna(0)
     return output
 

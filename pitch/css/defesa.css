@@ -1,16 +1,7 @@
-/* ============================================================
-   Defense deck — additions on top of theme.css
-   theme.css stays as the proposal pitch left it; everything the
-   results deck needs beyond it (tables, screenshots, denser slides)
-   lives here.
-   ============================================================ */
-
-/* denser content slides: the defense carries more per slide than the pitch */
 .dense { padding-top: 46px; }
 .dense .kicker { margin-bottom: 16px; }
 .reveal .dense h2.headline { font-size: 46px; max-width: 28ch; margin-bottom: 18px; }
 
-/* ---------- result tables ----------------------------------- */
 .tbl {
   border-collapse: collapse;
   font-size: 19px;
@@ -41,12 +32,10 @@
 .tbl.small { font-size: 17px; }
 .tbl.small td { padding-top: 7px; padding-bottom: 7px; }
 
-/* ---------- compact point lists ----------------------------- */
 .points.tight { gap: 14px; }
 .points.tight .point .t { font-size: 21px; }
 .points.tight .point .d { font-size: 17.5px; }
 
-/* plain bullet list for limitations / future work */
 .bul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .bul li {
   position: relative;
@@ -65,7 +54,6 @@
 .bul li b { font-family: var(--font-display); font-weight: 600; }
 .bul.cols2 { grid-template-columns: 1fr 1fr; gap: 12px 44px; }
 
-/* ---------- figures (raster) -------------------------------- */
 .shot {
   display: block;
   border: 1px solid var(--hairline-2);
@@ -77,7 +65,6 @@
 .shots .shot { height: 470px; width: auto; }
 .chart { display: block; max-width: 100%; max-height: 430px; margin: 0 auto; }
 
-/* side note beside a table or chart */
 .note {
   font-size: 19px;
   line-height: 1.4;
@@ -86,7 +73,6 @@
 .note b { color: var(--ink); font-weight: 600; }
 .note .hl { color: var(--blue); font-weight: 600; }
 
-/* a single big finding under a table */
 .finding {
   margin-top: 22px;
   border-left: 3px solid var(--alert);
@@ -97,7 +83,6 @@
 }
 .finding b { color: var(--alert); }
 
-/* small stat tiles, denser than the pitch's 104px numbers */
 .stat-row.sm { gap: 48px; }
 .stat-row.sm .stat .num { font-size: 66px; }
 .stat-row.sm .stat .cap { font-size: 18px; max-width: 18ch; margin-top: 10px; }

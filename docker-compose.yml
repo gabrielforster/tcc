@@ -1,34 +1,22 @@
-# Development: Postgres (with pgvector), S3-compatible object storage and LiveKit, plus the
-# application itself in the `app` profile. `make up` starts the infrastructure only (for
-# `uv run`); `make dev` starts everything. deploy/compose.prod.yml is production.
-#
-# There is no Redis: nothing ever read REDIS_URL. The work queue (agents/queue.py) is
-# in-process by design, and the place a broker would plug in if it ever needed one.
-
-# Fixed rather than taken from the directory name, so a git worktree or a clone under
-# another name drives the same containers (their names are fixed below anyway) and volumes.
+# Fixed so worktrees and clones share the same containers and volumes.
 name: tcc
 
 x-app: &app
   build:
     context: .
-    # `make dev` passes the checkout's commit, so `/health` says which code is running.
     args:
       APP_VERSION: ${APP_VERSION:-dev}
   image: tcc:dev
   profiles: ["app"]
   restart: unless-stopped
+  # LiveKit dev mode advertises 127.0.0.1, which a bridged container cannot reach.
   network_mode: host
-  # Optional: without a .env the settings' defaults are already this file's services.
   env_file:
     - path: .env
       required: false
   environment:
-    # Loopback, not the image's 0.0.0.0: on the host network that would be every interface
-    # of this machine, the Wi-Fi included.
+    # Loopback: on the host network 0.0.0.0 is every interface of this machine.
     COLLECTION_HOST: 127.0.0.1
-    # The tenant `make dev` seeds, by slug, so its random key never has to be copied into
-    # .env. A DEFAULT_TENANT_KEY in .env still wins.
     DEFAULT_TENANT_SLUG: ${DEFAULT_TENANT_SLUG:-desenvolvimento}
   depends_on:
     postgres:
@@ -54,8 +42,7 @@ services:
       timeout: 3s
       retries: 10
 
-  # Chainguard build: the upstream minio/minio image is no longer published to Docker Hub.
-  # It ships no shell or curl, so there is no in-container healthcheck.
+  # minio/minio is no longer published to Docker Hub; this image has no shell for a healthcheck.
   minio:
     image: cgr.dev/chainguard/minio:latest
     container_name: collection-minio
@@ -69,11 +56,7 @@ services:
     volumes:
       - miniodata:/data
 
-  # A local language model for the LLM arms, so they run with no account and no key. Not
-  # started by `make up`: it is only needed for an evaluation, and it holds gigabytes of
-  # RAM while loaded. `make ollama` starts it and pulls the model. The context length is
-  # raised because a responder prompt carries several retrieved passages, and Ollama
-  # silently truncates a prompt longer than its window rather than refusing it.
+  # Ollama silently truncates prompts longer than its context window.
   ollama:
     image: ollama/ollama:latest
     container_name: collection-ollama
@@ -85,9 +68,7 @@ services:
     volumes:
       - ollamadata:/root/.ollama
 
-  # The voice call's WebRTC server, self-hosted: no vendor account and no credentials to
-  # hold. Dev mode uses the well-known devkey/secret pair, which only makes sense on this
-  # machine. 7880 is signalling, 7881 the TCP fallback, 7882 the UDP media port.
+  # Dev mode's devkey/secret pair is only safe on this machine.
   livekit:
     image: livekit/livekit-server:v1.13.11
     container_name: collection-livekit
@@ -97,15 +78,6 @@ services:
       - "7881:7881"
       - "7882:7882/udp"
 
-  # The application, from the same image production runs (Dockerfile), so what runs here
-  # is what deploys. Host networking, unlike production's bridge, for one reason: LiveKit
-  # in dev mode advertises 127.0.0.1 as its media address, which the browser on this
-  # machine can reach and a container on a bridge network cannot -- inside it, 127.0.0.1
-  # is itself. On the host network the call agent sees what the browser sees, and the
-  # .env that serves `uv run` (localhost:5433, localhost:9000, ws://127.0.0.1:7880) serves
-  # these containers unchanged. Linux only; elsewhere use the `uv run` path.
-
-  # One-shot: migrations, then the idempotent seed. `make dev` runs it before the servers.
   migrate:
     <<: *app
     restart: "no"
@@ -139,11 +111,6 @@ services:
       retries: 5
       start_period: 180s
 
-  # Observability, as production runs it (deploy/compose.prod.yml), in the `obs` profile:
-  # `docker compose --profile obs up -d lgtm otelcol`, then OTEL_EXPORTER_OTLP_ENDPOINT=
-  # http://127.0.0.1:4318 for the servers. Grafana on http://127.0.0.1:3000 with the image's
-  # anonymous admin -- loopback only, so that is this machine's user and nobody else.
-  # docs/observability.md.
   lgtm:
     image: grafana/otel-lgtm:0.40.0@sha256:72e05804790e6e0d8c0b70a6d5ff1f721ef7b203463374631e99aa3429bd0cf6
     container_name: collection-lgtm
@@ -162,8 +129,6 @@ services:
       - ./deploy/lgtm/grafana/dashboards:/otel-lgtm/grafana/conf/provisioning/dashboards/tcc:ro
       - ./deploy/lgtm/grafana/alerting.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/tcc.yaml:ro
 
-  # Host networking, as the app's containers: the probe has to reach the servers where
-  # `make dev` and `uv run` put them, on this machine's loopback.
   otelcol:
     image: otel/opentelemetry-collector-contrib:0.164.0@sha256:340c9ca6a36617084c6661bdc4f0fe92b7cda5a805d61673ec8db375fddc522b
     container_name: collection-otelcol

@@ -1,29 +1,6 @@
-"""Comparing composers on the same briefs, and writing the report.
+"""Composer comparison on identical briefs: compliance, invented figures, distinctness, length.
 
-Same shape as `llm/evaluate.py`: both arms see the identical briefs, so a difference in
-the numbers is attributable to how the message was written and to nothing else.
-
-What is reported, and why each one is here:
-
-* **compliance rate** -- share of messages with no violation at all. The template arm is
-  the ceiling: slot filling cannot invent a figure or choose a threatening word, so it
-  should score 1.0, and an LLM result is read as a loss against that. When the control
-  scores below 1.0 the checker is suspect before the composer is -- which is how the SMS
-  length finding in `compose.py` surfaced.
-* **invented figures** -- messages stating a number the brief does not carry. The single
-  most expensive failure in outbound: a wrong amount is a wrong debt.
-* **over-authority offers** -- discounts and instalment counts beyond what the stage's
-  table row permits. An offer the operation cannot honour is worse than no offer.
-* **distinctness** -- how much the messages differ *within a stage*. This is the metric
-  the template arm is expected to lose, and it is here so the comparison is two-sided: a
-  perfectly compliant system that sends one identical paragraph to every customer is a
-  system customers stop reading. It is 1 minus the mean pairwise cosine between messages
-  at the same stage, over the same TF-IDF representation the retriever uses. Both arms
-  carry the same mandatory disclosures, which drags both scores down by roughly the same
-  amount, so the figure is comparable between arms and not meaningful on its own.
-* **length** -- mean characters and how many messages exceed their channel's cap.
-* **latency** -- p50 and p95. Outbound is batch work, so the budget is looser than the
-  responsive one; the figure is here for cost, not for service level.
+Distinctness is comparable between arms only; shared disclosures depress both scores.
 """
 
 import itertools
@@ -108,18 +85,7 @@ def _percentile(values: list[float], fraction: float) -> float:
 
 
 def distinctness(records: list[MessageRecord]) -> tuple[float, int]:
-    """1 minus the mean pairwise cosine between messages at the same stage and channel.
-
-    Both halves of the grouping are load-bearing. Messages at different *stages* differ
-    because they carry different offers, which is the template's doing and not the
-    composer's. Messages on different *channels* differ because an SMS segment is 160
-    characters and a WhatsApp bubble is not, which is the cap's doing. Only the variation
-    among customers who get the same offer on the same channel says anything about
-    personalisation.
-
-    Returns the score and the number of pairs it rests on, because with a brief set this
-    size the second number decides how much the first is worth.
-    """
+    """1 minus mean pairwise cosine within (stage, channel); returns (score, pair count)."""
     texts = [record.text for record in records]
     if len(texts) < 2:
         return 0.0, 0
@@ -142,7 +108,6 @@ def run(
     briefs: list[Brief],
     composer: Composer | str = "template",
 ) -> ComposerScores:
-    """Write a message for every brief with one composer and score the results."""
     import time
 
     if isinstance(composer, str):
@@ -196,12 +161,6 @@ def compare(
 
 
 def write_report(table: pd.DataFrame, results: list[ComposerScores], path: Path | str) -> str:
-    """Write the comparison, then every message in full.
-
-    The messages are the reviewable part. A compliance rate says a message passed a
-    lexicon and a number check; only reading it says whether a person would want to
-    receive it, and no automated check in this module claims to answer that.
-    """
     path = Path(path)
     lines = [
         "# Outbound composer comparison: template vs LLM",

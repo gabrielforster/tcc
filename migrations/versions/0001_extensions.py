@@ -1,8 +1,5 @@
 """Install the pgvector extension.
 
-No tables yet: the extension has to exist before any migration that declares a vector
-column, so it gets a revision of its own.
-
 Revision ID: 0001
 Revises:
 Create Date: 2026-10-27

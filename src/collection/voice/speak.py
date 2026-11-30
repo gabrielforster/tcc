@@ -1,27 +1,4 @@
-"""Speaking the system's own words, behind an interface so the engine stays replaceable.
-
-The same split as recognition, for the same reasons:
-
-* `PiperSynthesizer` is the real one: Piper, a VITS model exported to ONNX, running on
-  CPU in this process. `piper-tts` is imported lazily and the extra is optional, so a fresh
-  clone, CI and the test suite run without a voice downloaded.
-* `ToneSynthesizer` returns a fixed-pitch tone whose length follows the text. Tests need
-  audio of a plausible shape -- a call must wait for the notice to finish *playing* -- and
-  no model; a tone also cannot be mistaken for speech in a recording someone opens later.
-
-Why local, when the words are the system's and not the customer's. The asymmetry the spec
-names is real: a cloud TTS would only ever receive text this system wrote, which is not the
-customer's personal data in the way their voice is. But the text is not anonymous either --
-a collection reply reads back the amount, the instalments and the due date of one named
-person's debt -- so a vendor would still be processing a debtor's financial situation, and
-a third-party processor is a disclosure the operation would owe. The other reason is the
-measurement: Piper's first audio on this CPU is tens of milliseconds, so the latency
-argument that usually justifies a cloud engine does not arise. Local is cheaper to defend
-and no slower. `docs/voice-call.md` has the numbers.
-
-Every engine failure is `SynthesisError`, so the call can end on a known outcome rather
-than on whichever exception a backend happens to raise.
-"""
+"""Text-to-speech: local Piper, or a tone stand-in for tests."""
 
 import math
 import re
@@ -35,37 +12,20 @@ from pathlib import Path
 
 from collection.config import settings
 
-#: The agent's voice. `faber` is a clear, moderately paced male pt-BR voice at medium
-#: quality; `cadu` is a second speaker the turn-time benchmark uses for the customer, so
-#: the recogniser is not hearing the agent's own voice back.
 AGENT_VOICE = "pt_BR-faber-medium"
 CUSTOMER_VOICE = "pt_BR-cadu-medium"
-#: The slowest rate, in `spoken_words` per second, at which `AGENT_VOICE` speaks a
-#: sentence the responder can say. Measured on 2026-11-07 over all 47 such sentences of
-#: the knowledge base, the instalment table's rows included: 2.15 slowest. The slowest is
-#: the one that matters, because a budget derived from it holds for every sentence -- a
-#: reply cut to the median rate overruns whenever it is made of the slow ones.
-#: `make call-bench` re-measures it and reports drift.
+# Measured over the knowledge base's 47 speakable sentences; `make call-bench` reports drift.
 SLOWEST_WORDS_PER_SECOND = 2.15
 
 _SPOKEN_TOKEN = re.compile(r"\d+|[^\W\d_]+|%")
 
 
 def spoken_words(text: str) -> int:
-    """Words as a synthesiser says them, which is not words as whitespace splits them.
-
-    The budget was first counted with `str.split`, and the re-measurement caught it: the
-    instalment table's rows spoke at 1.15 "words" per second against 2.15 for prose,
-    because `entrada_minima_percentual` is one token to `split` and three words to Piper,
-    and `1.5` is one token and "um vírgula cinco". Counting runs of letters and runs of
-    digits separately, and `%` as the two words "por cento", puts the table and the prose
-    on the same rate (about 2.2-2.5 words a second against 2.15-3.7), so one budget fits both.
-    """
+    # Not str.split: Piper says `entrada_minima_percentual` as three words and `%` as two.
     return sum(2 if word == "%" else 1 for word in _SPOKEN_TOKEN.findall(text))
 
 
 def speaking_rates(synthesizer: "Synthesizer", sentences: list[str]) -> list[float]:
-    """`spoken_words` per second for each sentence, as `synthesizer` actually speaks it."""
     rates = []
     for sentence in sentences:
         seconds = sum(chunk.duration_s for chunk in synthesizer.synthesize(sentence))
@@ -75,14 +35,11 @@ def speaking_rates(synthesizer: "Synthesizer", sentences: list[str]) -> list[flo
 
 
 class SynthesisError(RuntimeError):
-    """Speech could not be produced: no engine, no voice file, engine failure."""
+    pass
 
 
 @dataclass(frozen=True)
 class SpeechChunk:
-    """A run of mono 16-bit PCM. Engines yield one per sentence, which is what makes
-    "time to first audio" a smaller number than "time to synthesise the reply"."""
-
     pcm: bytes
     sample_rate: int
 
@@ -95,17 +52,13 @@ class Synthesizer(ABC):
     name: str
 
     @abstractmethod
-    def synthesize(self, text: str) -> Iterator[SpeechChunk]:
-        """Speech for `text`, sentence by sentence, or `SynthesisError`."""
+    def synthesize(self, text: str) -> Iterator[SpeechChunk]: ...
 
     def warm(self) -> None:
-        """Load whatever the engine loads lazily, so the first call does not pay for it."""
         return None
 
 
 class PiperSynthesizer(Synthesizer):
-    """Piper on CPU. The voice is an `.onnx` file plus its `.onnx.json` beside it."""
-
     name = "piper"
 
     def __init__(self, voice: str = AGENT_VOICE, voices_dir: Path | None = None) -> None:
@@ -149,12 +102,6 @@ class PiperSynthesizer(Synthesizer):
 
 @dataclass
 class ToneSynthesizer(Synthesizer):
-    """A 440 Hz tone, `seconds_per_char` long per character, one chunk per sentence.
-
-    The stand-in for tests and for a machine with no voice. It records what it was asked
-    to say, which is how a test proves the recording notice was spoken first.
-    """
-
     sample_rate: int = 16_000
     seconds_per_char: float = 0.01
     name: str = "tone"
@@ -172,7 +119,6 @@ class ToneSynthesizer(Synthesizer):
 
 
 def first_audio(synthesizer: Synthesizer, text: str) -> tuple[list[SpeechChunk], float]:
-    """Synthesise `text`, returning the chunks and the milliseconds to the first one."""
     started = time.perf_counter()
     chunks: list[SpeechChunk] = []
     first_ms = 0.0
@@ -184,7 +130,6 @@ def first_audio(synthesizer: Synthesizer, text: str) -> tuple[list[SpeechChunk],
 
 
 def write_wav(path: Path | str, pcm: bytes, sample_rate: int) -> Path:
-    """Mono 16-bit PCM to a WAV file -- the format the call keeps and Whisper reads."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with wave.open(str(path), "wb") as out:
@@ -196,11 +141,6 @@ def write_wav(path: Path | str, pcm: bytes, sample_rate: int) -> Path:
 
 
 def resample(pcm: bytes, source_rate: int, target_rate: int) -> bytes:
-    """Linear-interpolation resampling of mono 16-bit PCM.
-
-    Good enough for moving synthesised speech between 22.05 kHz (Piper) and 16 kHz
-    (Whisper) or 48 kHz (WebRTC); it is not a studio resampler, and nothing here needs one.
-    """
     if source_rate == target_rate or not pcm:
         return pcm
     import numpy as np
