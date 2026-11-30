@@ -398,8 +398,9 @@ def _scale(contributions: dict | None, probability: float) -> None:
     contributions["base"] = round(contributions["base"], 4)
 
 
-def preview(bundle: dict[str, Any], request: PreviewRequest) -> dict[str, Any]:
-    row = preview_features(request)
+def explain_row(bundle: dict[str, Any], row: pd.DataFrame) -> dict[str, Any]:
+    """Every stage the published pipeline runs on one feature row (a one-row frame)."""
+    row = row.reset_index(drop=True)
     wanted = dict.fromkeys((*PASSTHROUGH, *bundle["features"]))
     columns = [c for c in wanted if c in row.columns]
     ranked = rank(bundle, row[columns], TASK)
@@ -424,12 +425,6 @@ def preview(bundle: dict[str, Any], request: PreviewRequest) -> dict[str, Any]:
     if contributions and "total" in contributions:
         _scale(contributions, probability)
 
-    # Where it would land among today's demo book, ranked by the same model.
-    invoices, book = demo_book(date.today())
-    book_columns = [c for c in wanted if c in book.columns]
-    book_scores = [r.probability for r in rank(bundle, book[book_columns], TASK).results]
-    position = 1 + sum(score > probability for score in book_scores)
-
     return {
         "task": TASK,
         "model": ranked.model,
@@ -439,13 +434,34 @@ def preview(bundle: dict[str, Any], request: PreviewRequest) -> dict[str, Any]:
         "features": feature_rows,
         "encoded": encoded[0] if encoded else None,
         "contributions": contributions,
-        "queue": {"position": position, "total": len(book_scores) + 1},
         "counts": {
-            "past_invoices": len(request.history.invoices),
             "features": len(model_features),
             "encoded": len(encoded[0]) if encoded else None,
         },
     }
+
+
+def book_ranking(bundle: dict[str, Any], as_of: date | None = None) -> list:
+    """Today's demo book ranked by `bundle`: the same results `/queue` shows."""
+    _, book = demo_book(as_of or date.today())
+    wanted = dict.fromkeys((*PASSTHROUGH, *bundle["features"]))
+    columns = [c for c in wanted if c in book.columns]
+    return rank(bundle, book[columns], TASK).results
+
+
+def book_scores(bundle: dict[str, Any], as_of: date | None = None) -> dict[str, float]:
+    """Today's demo book scored by `bundle`, by invoice id."""
+    return {r.invoice_id: r.probability for r in book_ranking(bundle, as_of)}
+
+
+def preview(bundle: dict[str, Any], request: PreviewRequest) -> dict[str, Any]:
+    result = explain_row(bundle, preview_features(request))
+    # Where it would land among today's demo book, ranked by the same model.
+    scores = list(book_scores(bundle).values())
+    position = 1 + sum(score > result["probability"] for score in scores)
+    result["queue"] = {"position": position, "total": len(scores) + 1}
+    result["counts"]["past_invoices"] = len(request.history.invoices)
+    return result
 
 
 def create_preview_router(registry: "ModelRegistry") -> APIRouter:

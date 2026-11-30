@@ -12,8 +12,9 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import BaseModel
 
 from collection.agents.responsive import get_responder
-from collection.api import pages
+from collection.api import pages, persona
 from collection.channels.livekit_call import CallAgent, new_room_name, room_token
+from collection.channels.session import issue_token
 from collection.channels.voice_call import VoiceCallChannel
 from collection.config import settings
 from collection.rag.documents import load_customer_facing
@@ -27,6 +28,8 @@ logger = logging.getLogger("collection.call")
 
 class StartRequest(BaseModel):
     token: str | None = None
+    # A receivable from the demo queue: the call is made as its customer (see persona.py).
+    invoice_id: str | None = None
 
 
 class StartResponse(BaseModel):
@@ -79,10 +82,18 @@ def create_call_app(
     instrument_app(app, "collection-call")
 
     @app.get("/app/call", response_class=HTMLResponse)
-    def page(request: Request) -> Response:
+    def page(request: Request, cliente: str | None = None) -> Response:
         if redirect := pages.gate(request):
             return redirect
-        return HTMLResponse(pages.render("call.html"))
+        found = persona.find(cliente) if cliente else None
+        if found is None:
+            return HTMLResponse(pages.render("call.html"))
+        html = pages.render("call.html", persona=persona.notice_html(found, "ligação"))
+        # The id is ours (it matched the book), not the visitor's raw input.
+        html = html.replace(
+            '<main id="conteudo"', f'<main data-cliente="{found.invoice_id}" id="conteudo"', 1
+        )
+        return HTMLResponse(html, headers={"Cache-Control": "no-store"})
 
     @app.get("/call/demo", include_in_schema=False)
     def demo() -> RedirectResponse:
@@ -110,12 +121,25 @@ def create_call_app(
 
     @app.post("/call/start", response_model=StartResponse, status_code=201)
     async def start(request: StartRequest) -> StartResponse:
+        channel: VoiceCallChannel = state["channel"]  # type: ignore[assignment]
+        customer_token = request.token
+        if request.invoice_id:
+            found = persona.find(request.invoice_id)
+            if found is None:
+                raise HTTPException(status_code=404, detail="No such receivable in today's queue.")
+            customer_token = issue_token(found.customer_id)
+            if found.opted_out:
+                channel.opted_out.add(found.customer_id)
+            else:
+                contact = persona.opening(found, "voice")
+                if contact.sendable and contact.text:
+                    channel.deliver(found.customer_id, contact.text)
         room = new_room_name()
         agent = CallAgent(
-            channel=state["channel"],  # type: ignore[arg-type]
+            channel=channel,
             synthesizer=state["synthesizer"],  # type: ignore[arg-type]
             room=room,
-            customer_token=request.token,
+            customer_token=customer_token,
         )
         task = asyncio.create_task(agent.run())
         tasks: set = state["tasks"]  # type: ignore[assignment]
