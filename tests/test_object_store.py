@@ -293,7 +293,7 @@ def test_the_bucket_fixture_fails_instead_of_skipping_when_the_database_is_requi
 
 
 @pytest.mark.db
-def test_the_bucket_fixture_fails_when_required_and_the_credentials_are_wrong(bucket):
+def test_the_bucket_fixture_fails_when_required_and_the_credentials_are_wrong(db_engine, bucket):
     out = _run_probe({"S3_ACCESS_KEY": "wrong", "S3_SECRET_KEY": "also-wrong"}, require_db=True)
 
     assert "1 error" in out
