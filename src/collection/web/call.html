@@ -10,7 +10,10 @@
 <style>
 {{site_css}}
 
-.stage { text-align: center; padding: 26px 20px; }
+.stage {
+  text-align: center;
+  padding: 26px 20px;
+}
 .orb {
   width: 72px;
   height: 72px;
@@ -18,21 +21,79 @@
   border-radius: 50%;
   border: 2px solid var(--rule);
   background: var(--info-bg);
-  transition: background 0.2s, border-color 0.2s;
+  transition:
+    background 0.2s,
+    border-color 0.2s;
 }
-.orb.agent { background: var(--teal); border-color: var(--teal); animation: talk 1.2s ease-in-out infinite; }
-.orb.listening { border-color: var(--teal); }
-@keyframes talk { 50% { transform: scale(1.05); } }
-.status { color: var(--ink-soft); min-height: 1.6em; margin: 0 0 14px; }
-.controls { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
-.network { margin: 18px 0; }
-.network .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
-.linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--teal); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; min-height: 44px; }
-.log { margin-top: 22px; display: grid; gap: 8px; }
-.turn { max-width: 85%; padding: 8px 12px; border-radius: var(--radius); }
-.turn.agent { background: var(--info-bg); justify-self: start; }
-.turn.customer { background: var(--ok-bg); justify-self: end; text-align: right; }
-.timing { font-family: var(--mono); font-size: 0.75rem; color: var(--ink-soft); margin-top: 14px; }
+.orb.agent {
+  background: var(--teal);
+  border-color: var(--teal);
+  animation: talk 1.2s ease-in-out infinite;
+}
+.orb.listening {
+  border-color: var(--teal);
+}
+@keyframes talk {
+  50% {
+    transform: scale(1.05);
+  }
+}
+.status {
+  color: var(--ink-soft);
+  min-height: 1.6em;
+  margin: 0 0 14px;
+}
+.controls {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.network {
+  margin: 18px 0;
+}
+.network .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+}
+.linkish {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--teal);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  min-height: 44px;
+}
+.log {
+  margin-top: 22px;
+  display: grid;
+  gap: 8px;
+}
+.turn {
+  max-width: 85%;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+}
+.turn.agent {
+  background: var(--info-bg);
+  justify-self: start;
+}
+.turn.customer {
+  background: var(--ok-bg);
+  justify-self: end;
+  text-align: right;
+}
+.timing {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--ink-soft);
+  margin-top: 14px;
+}
 </style>
 </head>
 <body>
