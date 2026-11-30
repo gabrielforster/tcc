@@ -10,6 +10,45 @@ from collection.channels.outbound import SEED_DEMO_CUSTOMER
 from collection.channels.session import issue_token
 from collection.config import settings
 
+_CURRENT = 'aria-current="page"'
+
+# The model page serves both models from one template; only the words differ.
+MODEL_PAGES: dict[str, dict[str, str]] = {
+    "propensity": {
+        "task": "propensity",
+        "title": "Como o modelo decide",
+        "lead": (
+            "Descreva uma fatura e o histórico do cliente. O modelo de propensão a pagamento "
+            "publicado calcula a chance de a fatura ser paga em até 30 dias depois do vencimento, "
+            "e a página mostra cada etapa por dentro: as features que o treino usa, o vetor que o "
+            "modelo recebe, a probabilidade contra o limiar e o que pesou para cada lado."
+        ),
+        "outcome": "chance de pagar em 30 dias",
+        "legend_down": "← contra pagar",
+        "legend_up": "a favor de pagar →",
+        "book": "entre as faturas de hoje",
+        "current_propensity": _CURRENT,
+        "current_default": "",
+    },
+    "default": {
+        "task": "default",
+        "title": "Como o modelo de inadimplência decide",
+        "lead": (
+            "Descreva uma fatura que ainda vai vencer e o histórico do cliente. O modelo de "
+            "inadimplência publicado calcula a chance de a fatura ficar mais de 60 dias sem "
+            "pagamento depois do vencimento, olhando só o que se sabia na emissão, e a página "
+            "mostra cada etapa por dentro: as features, o vetor que o modelo recebe, a "
+            "probabilidade contra o limiar e o que pesou para cada lado."
+        ),
+        "outcome": "chance de inadimplência (mais de 60 dias)",
+        "legend_down": "← reduz o risco",
+        "legend_up": "aumenta o risco →",
+        "book": "entre as faturas a vencer",
+        "current_propensity": "",
+        "current_default": _CURRENT,
+    },
+}
+
 
 def create_landing_router(chat_enabled: bool) -> APIRouter:
     router = APIRouter(include_in_schema=False)
@@ -62,7 +101,13 @@ def create_landing_router(chat_enabled: bool) -> APIRouter:
     def model_page(request: Request) -> Response:
         if redirect := pages.gate(request):
             return redirect
-        return HTMLResponse(pages.render("modelo.html"))
+        return HTMLResponse(pages.render("modelo.html", **MODEL_PAGES["propensity"]))
+
+    @router.get("/app/modelo/inadimplencia", response_class=HTMLResponse)
+    def default_model_page(request: Request) -> Response:
+        if redirect := pages.gate(request):
+            return redirect
+        return HTMLResponse(pages.render("modelo.html", **MODEL_PAGES["default"]))
 
     @router.get("/app/call")
     def call_page() -> RedirectResponse:
