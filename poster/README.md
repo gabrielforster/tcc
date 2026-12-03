@@ -57,8 +57,8 @@ Two independent measurements, both run on the current build:
   multiplied by the SVG's screen transform for diagram labels, converted px → pt (× 0.75).
   The smallest is printed by the build (currently 20.00 pt, the references and source line).
   Text *inside* the screenshot is part of an image and is not measured by the build. It
-  was sized by hand instead: the queue was captured so its smallest text printed at about
-  21 pt at 328 mm wide; it now prints at the full column width (375 mm), about 24 pt.
+  was sized by hand instead: the queue capture's smallest text prints at about 20 pt (see
+  "Screenshot").
 - **In the PDF**: `pdftotext -bbox poster.pdf -` gives each word's box; Liberation Sans' box
   is 1.117 em tall, so the smallest box (22.34 pt) is a 20.0 pt font. The PDF page is
   2383.92 × 3370.08 pt = 841 × 1189 mm, so these are real printed sizes.
@@ -112,14 +112,34 @@ institution's communication office would be better still.
 
 ## Screenshot
 
-`assets/tela-fila.png` is the running app, captured on 2026-11-14 with headless Chromium
-(puppeteer-core driving the system `chromium`) at device scale factor 5. Synthetic data
-only. It is cropped to the heading and the top three rows of `/app/fila`, with the lead
-text, model facts and the *Cliente* column hidden, root font 20 px and headers, ids and tags
-at 0.9 rem, so its smallest text prints at 20 pt or more. It was captured with
-`collection serve`, a freshly trained local model and the duplicate-column fix from PR #58.
-To recapture, run the server as in the main README, open `/app/fila` with the `aviso_lido`
-cookie set, and crop to the table.
+`assets/tela-fila.png` is `/app/fila` as it looks today, captured on 2026-12-03 with
+headless Chromium (puppeteer-core driving the system `chromium`) at 900 px wide and device
+scale factor 5. Synthetic data only. It replaces the 2026-11-14 capture, whose styling (serif
+heading, tinted card, drop shadow) the site no longer has.
+
+The page itself is unchanged; the capture injects a print stylesheet that hides what the crop
+does not show (banner, masthead, lead text, model facts, toolbar, caption, the *Cliente* and
+*Detalhes* columns, rows after the third) and sets the root font to 20 px with headers, ids and
+tags at 17 px. At 900 px printed across the 375 mm column, 17 px is 7.08 mm, about 20 pt.
+
+To recapture: `docker compose up -d`, `collection db upgrade`, `collection tenant seed`,
+`COLLECTION_TENANT=desenvolvimento collection train` (this rewrites `docs/model-synthetic-*.md`
+with numbers for the run date; restore them, the poster cites the #71 reports), then
+`collection serve`, open `/app/fila` with the `aviso_lido` cookie set and screenshot
+`main.page` with the stylesheet below.
+
+```css
+html, body { font-size: 20px; }
+.banner, .masthead, .back, .lead, .facts, .toolbar, caption, .rule, .pagenav, #estado { display: none !important; }
+main.page { padding: 20px; max-width: none; }
+h1 { font-size: 34px; margin: 0 0 16px; }
+th { font-size: 17px; white-space: normal; vertical-align: bottom; line-height: 1.3; }
+.id, .tag { font-size: 17px; }
+th:nth-child(3), td:nth-child(3), th:nth-child(8), td:nth-child(8) { display: none; }
+tbody tr:nth-child(n+4) { display: none; }
+tbody tr:nth-child(3) td { border-bottom: 0; }
+.bar { width: 70px; height: 5px; }
+```
 
 The chat and voice-call screenshots and the whole-system AWS diagram were dropped when the
 poster moved its focus to the models; they are in the git history.
