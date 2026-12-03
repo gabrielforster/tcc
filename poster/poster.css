@@ -50,7 +50,7 @@ body {
 }
 
 .hdr {
-  height: 121mm;
+  height: 104mm;
   display: grid;
   grid-template-columns: 222mm 1fr;
   align-items: center;
@@ -69,12 +69,6 @@ body {
   font-size: 56pt;
   font-weight: 700;
   line-height: 1.06;
-  margin-bottom: 3mm;
-}
-.hdr .sub {
-  font-size: 30pt;
-  color: var(--ink);
-  line-height: 1.2;
   margin-bottom: 3mm;
 }
 .hdr .name {
@@ -97,12 +91,6 @@ body {
   font-style: italic;
   color: var(--red);
   line-height: 1.3;
-}
-.hdr .advisor {
-  font-size: 24pt;
-  font-style: italic;
-  line-height: 1.3;
-  color: var(--ink-2);
 }
 
 .bar {
@@ -343,6 +331,151 @@ figure.fig figcaption b {
   max-width: 100%;
 }
 
+.shot.wide {
+  width: 100%;
+}
+.shot.wide img {
+  width: 100%;
+  height: auto;
+}
+
+.fig + .heroes {
+  margin-top: 8mm;
+}
+
+.tasks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8mm;
+}
+.task {
+  background: var(--fill);
+  border-top: 1.6mm solid var(--red);
+  padding: 5mm 6mm 6mm;
+}
+.task .tag {
+  display: block;
+  color: var(--red);
+  font-weight: 700;
+  font-size: 21pt;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  margin-bottom: 2mm;
+}
+.task .q {
+  font-size: 27pt;
+  font-weight: 700;
+  line-height: 1.22;
+  margin-bottom: 4mm;
+}
+.task dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 1.5mm 4mm;
+  font-size: 22pt;
+  line-height: 1.22;
+}
+.task dt {
+  color: var(--ink-2);
+}
+.task dd {
+  font-weight: 700;
+}
+
+.pipe-lbl {
+  margin-top: 7mm;
+  font-size: 23pt;
+  font-weight: 700;
+}
+.pipe {
+  list-style: none;
+  counter-reset: p;
+  margin-top: 3mm;
+  display: grid;
+  gap: 3mm;
+}
+.pipe li {
+  position: relative;
+  counter-increment: p;
+  padding-left: 13mm;
+  font-size: 23pt;
+  line-height: 1.25;
+}
+.pipe li::before {
+  content: counter(p);
+  position: absolute;
+  left: 0;
+  top: 0.2mm;
+  width: 9mm;
+  height: 9mm;
+  border-radius: 50%;
+  background: var(--red);
+  color: #fff;
+  font-size: 21pt;
+  font-weight: 700;
+  line-height: 9mm;
+  text-align: center;
+}
+
+.mt {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 24pt;
+  line-height: 1.2;
+}
+.mt th,
+.mt td {
+  padding: 2.2mm 3mm;
+  border-bottom: 0.4mm solid var(--rule);
+}
+.mt thead th {
+  text-align: right;
+  font-size: 22pt;
+  color: var(--ink-2);
+  vertical-align: bottom;
+  border-bottom: 0.6mm solid var(--ink);
+}
+.mt tbody th {
+  text-align: left;
+  font-weight: 700;
+}
+.mt td {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.mt td.span {
+  text-align: right;
+}
+.mt tr.hl td {
+  color: var(--red);
+  font-weight: 700;
+  font-size: 30pt;
+}
+.mt tr.base th,
+.mt tr.base td {
+  color: var(--ink-2);
+  font-weight: 400;
+  font-style: italic;
+  font-size: 21pt;
+  padding-top: 0;
+}
+.mt tr.base th {
+  padding-left: 8mm;
+}
+
+.question.why {
+  margin-top: 8mm;
+}
+.question.why p {
+  font-size: 24pt;
+}
+
+.charts {
+  display: flex;
+  flex-direction: column;
+  gap: 8mm;
+}
+
 .heroes {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -481,27 +614,9 @@ figure.fig figcaption b {
   line-height: 1.2;
   margin-top: 1mm;
 }
-.qr-side {
-  display: flex;
-  gap: 10mm;
-}
-.qr.small {
-  align-items: flex-start;
-}
-.qr.small img {
-  width: 58mm;
-  height: 58mm;
-}
-.qr.small .code {
-  padding: 2.5mm;
-  background: #fff;
-  outline: 0.4mm solid var(--rule);
-}
-.qr .lbl {
-  font-size: 23pt;
-  font-weight: 700;
-  line-height: 1.15;
-  margin-top: 2.5mm;
+
+.try {
+  margin-top: 0;
 }
 
 .refs p {

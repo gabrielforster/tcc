@@ -11,9 +11,6 @@
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
-    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
-      <path d="M0,0 L10,5 L0,10 z" fill="#8A8A8A"/>
-    </marker>
     <marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#C00000"/>
     </marker>
@@ -26,11 +23,9 @@
     <img class="logo" src="assets/logo-catolica-sc.png" alt="Católica de Santa Catarina — Centro Universitário">
     <div class="who">
       <h1>Sistema Multiagente Inteligente de Cobrança<br>com LLM, RAG e Machine Learning</h1>
-      <div class="sub">Agentes que conversam, cobram dentro da lei e decidem quem contatar primeiro</div>
       <div class="name">Gabriel Forster Rocha</div>
       <div class="mail">gabriel04.rocha@catolicasc.edu.br</div>
       <div class="course">Graduando do curso de Bacharelado em Engenharia de Software da Católica de SC</div>
-      <div class="advisor">Orientador: Andrei Carniel</div>
     </div>
   </header>
   <div class="bar"></div>
@@ -50,8 +45,8 @@
 
         <ul class="bullets">
           <li><strong>Capacidade finita:</strong> sem priorizar, o esforço do operador vai para quem menos vai pagar.</li>
+          <li><strong>Risco visto tarde:</strong> sem previsão, a cobrança só começa depois do atraso.</li>
           <li><strong>Cobrança regulada:</strong> horário, frequência e <em>opt-out</em> (CDC art. 42, LGPD).</li>
-          <li><strong>Soluções isoladas:</strong> risco, voz e atendimento não conversam entre si.</li>
         </ul>
 
         <div class="question">
@@ -62,174 +57,163 @@
 
       <section>
         <h2><span class="n">02</span>Ética e LGPD</h2>
-        <!-- D1/article §3.1, docs/voice*.md, docs/architecture.md, docs/web-chat.md, docs/outreach.md -->
+        <!-- D1/article §3.1, docs/architecture.md, docs/web-chat.md, docs/outreach.md -->
         <ul class="ethics">
           <li>Só dados sintéticos</li>
-          <li>Voz local: Whisper e Piper</li>
           <li>Pseudônimos HMAC por inquilino</li>
-          <li><em>Opt-out</em> antes de qualquer agente</li>
-          <li>O agente se diz automático</li>
+          <li><em>Opt-out</em> antes de qualquer contato</li>
           <li>Transcrições expiram em 6 meses</li>
         </ul>
       </section>
       </div>
 
-
       <section>
-        <h2><span class="n">03</span>Solução proposta</h2>
-        <!-- docs/architecture.md, rag.md, llm-responder.md, collection-rules.md, outreach.md,
-             model-synthetic-*.md, voice*.md; split per article §3.1. -->
-        <figure class="fig">
-        <svg class="dia" viewBox="0 0 375 194" role="img" aria-label="Diagrama do sistema multiagente">
-          <rect x="0" y="0" width="180" height="28" rx="3" fill="#F3F3F3"/>
-          <text class="k c" x="90" y="12">Chat web</text>
-          <text class="s c g" x="90" y="23">texto ou nota de voz</text>
-          <rect x="195" y="0" width="180" height="28" rx="3" fill="#F3F3F3"/>
-          <text class="k c" x="285" y="12">Chamada de voz</text>
-          <text class="s c g" x="285" y="23">Whisper e Piper locais</text>
-          <g stroke="#8A8A8A" stroke-width="0.8" marker-end="url(#ah)">
-            <line x1="90" y1="29" x2="90" y2="39"/>
-            <line x1="285" y1="29" x2="285" y2="39"/>
-          </g>
+        <h2><span class="n">03</span>Dois modelos preditivos</h2>
+        <!-- README "Predictive tasks"; docs/model-synthetic-*.md -->
+        <div class="tasks">
+          <div class="task">
+            <span class="tag">Modelo 1 · Pagamento</span>
+            <p class="q">A fatura vencida será paga em até 30 dias?</p>
+            <dl>
+              <dt>Quem</dt><dd>faturas já vencidas</dd>
+              <dt>Quando</dt><dd>no vencimento</dd>
+              <dt>Para quê</dt><dd>ordenar a fila de contato</dd>
+            </dl>
+          </div>
+          <div class="task">
+            <span class="tag">Modelo 2 · Inadimplência</span>
+            <p class="q">A fatura a vencer passará de 60 dias sem pagamento?</p>
+            <dl>
+              <dt>Quem</dt><dd>faturas a vencer</dd>
+              <dt>Quando</dt><dd>na emissão</dd>
+              <dt>Para quê</dt><dd>lembrete preventivo</dd>
+            </dl>
+          </div>
+        </div>
 
-          <rect x="0" y="40" width="375" height="32" rx="3" fill="#FBECEC"/>
-          <text class="t c red ls" x="187.5" y="54">ORQUESTRADOR</text>
-          <text class="s c" x="187.5" y="67">roteia · prioriza · opt-out antes de tudo · audita</text>
-          <g stroke="#8A8A8A" stroke-width="0.8" marker-end="url(#ah)">
-            <line x1="57.5" y1="73" x2="57.5" y2="83"/>
-            <line x1="187.5" y1="73" x2="187.5" y2="83"/>
-            <line x1="317.5" y1="73" x2="317.5" y2="83"/>
-          </g>
-
-          <text class="t c" x="57.5" y="93">Responsivo</text>
-          <text class="t c" x="187.5" y="93">Proativo</text>
-          <text class="t c" x="317.5" y="93">Preditivo</text>
-
-          <g fill="#F3F3F3">
-            <rect x="0" y="99" width="115" height="27" rx="3"/><rect x="130" y="99" width="115" height="27" rx="3"/><rect x="260" y="99" width="115" height="27" rx="3"/>
-            <rect x="0" y="133" width="115" height="27" rx="3"/><rect x="130" y="133" width="115" height="27" rx="3"/><rect x="260" y="133" width="115" height="27" rx="3"/>
-          </g>
-          <g fill="#FBECEC">
-            <rect x="0" y="167" width="115" height="27" rx="3"/><rect x="130" y="167" width="115" height="27" rx="3"/><rect x="260" y="167" width="115" height="27" rx="3"/>
-          </g>
-          <g stroke="#8A8A8A" stroke-width="0.8" marker-end="url(#ah)">
-            <line x1="57.5" y1="126.5" x2="57.5" y2="132"/><line x1="187.5" y1="126.5" x2="187.5" y2="132"/><line x1="317.5" y1="126.5" x2="317.5" y2="132"/>
-            <line x1="57.5" y1="160.5" x2="57.5" y2="166"/><line x1="187.5" y1="160.5" x2="187.5" y2="166"/><line x1="317.5" y1="160.5" x2="317.5" y2="166"/>
-          </g>
-          <text class="k c" x="57.5" y="110.5">Pergunta</text><text class="s c g" x="57.5" y="121.5">texto, nota ou chamada</text>
-          <text class="k c" x="57.5" y="144.5">Busca RAG</text><text class="s c g" x="57.5" y="155.5">embeddings + pgvector</text>
-          <text class="k c" x="57.5" y="178.5">Resposta fiel</text><text class="s c g" x="57.5" y="189.5">ou passa a um humano</text>
-          <text class="k c" x="187.5" y="110.5">Vencido ou risco</text><text class="s c g" x="187.5" y="121.5">evento imutável</text>
-          <text class="k c" x="187.5" y="144.5">Motor de regras</text><text class="s c g" x="187.5" y="155.5">horário · ≤ 4 tentativas</text>
-          <text class="k c" x="187.5" y="178.5">Mensagem checada</text><text class="s c g" x="187.5" y="189.5">reprovou: humano</text>
-          <text class="k c" x="317.5" y="110.5">Atributos</text><text class="s c g" x="317.5" y="121.5">split 70/15/15</text>
-          <text class="k c" x="317.5" y="144.5">6 candidatos</text><text class="s c g" x="317.5" y="155.5">LR · RF · XGBoost</text>
-          <text class="k c" x="317.5" y="178.5">Fila priorizada</text><text class="s c g" x="317.5" y="189.5">quem contatar antes</text>
-        </svg>
-        <figcaption><b>Figura 1 –</b> Orquestrador e três agentes; quem aguarda resposta vem antes da campanha.</figcaption>
-        </figure>
+        <!-- README "Predictive module"; tests/test_features.py; docs/model-synthetic-*.md (thresholds 0.21 / 0.63) -->
+        <p class="pipe-lbl">O mesmo protocolo de treino para os dois:</p>
+        <ol class="pipe">
+          <li><strong>Atributos do histórico</strong> do cliente só até a data de referência, com testes contra vazamento</li>
+          <li><strong>Divisão cronológica</strong> 70/15/15: treino, validação e teste</li>
+          <li><strong>6 candidatos:</strong> regressão logística, Random Forest e XGBoost, com peso de classe ou SMOTE</li>
+          <li><strong>Validação cruzada temporal</strong> (k = 5): vence a maior precisão média</li>
+          <li><strong>Limiar ajustado</strong> na validação; o teste é avaliado uma única vez</li>
+        </ol>
       </section>
     </div>
 
     <section>
-      <h2><span class="n">04</span>O sistema em uso</h2>
-      <div class="shots">
-        <figure class="fig shot">
-          <img src="assets/tela-chat.png" alt="Widget de chat respondendo sobre juros e segunda via">
-          <figcaption><b>Figura 2 –</b> Chat: resposta da base, com a fonte.</figcaption>
-        </figure>
-        <figure class="fig shot">
-          <img src="assets/tela-chamada.png" alt="Página da chamada de voz com a transcrição ao vivo">
-          <figcaption><b>Figura 3 –</b> Chamada de voz: tempos e transcrição.</figcaption>
-        </figure>
-        <figure class="fig shot">
-          <img src="assets/tela-fila.png" alt="Fila de contato ordenada pelo modelo de propensão">
-          <figcaption><b>Figura 4 –</b> Fila de contato: faturas ordenadas pelo modelo.</figcaption>
-        </figure>
+      <h2><span class="n">04</span>Resultados dos modelos</h2>
+      <div class="row">
+        <div>
+          <!-- docs/model-synthetic-propensity.md and docs/model-synthetic-default.md, "Test result (champion, scored once)"
+               and "Against the majority-class baseline" (regenerated in #71). -->
+          <table class="mt">
+            <thead>
+              <tr><th></th><th>Pagamento<br>em 30 dias</th><th>Inadimplência<br>futura</th></tr>
+            </thead>
+            <tbody>
+              <tr><th>Campeão</th><td colspan="2" class="span">XGBoost com peso de classe</td></tr>
+              <tr class="hl"><th>Precisão média</th><td>0,856</td><td>0,406</td></tr>
+              <tr class="base"><th>palpite majoritário</th><td>0,691</td><td>0,166</td></tr>
+              <tr><th>AUC ROC</th><td>0,742</td><td>0,809</td></tr>
+              <tr><th>Revocação</th><td>0,963</td><td>0,632</td></tr>
+              <tr><th>Acurácia</th><td>0,710</td><td>0,782</td></tr>
+              <tr class="base"><th>palpite majoritário</th><td>0,691</td><td>0,834</td></tr>
+              <tr><th>Limiar de decisão</th><td>0,21</td><td>0,63</td></tr>
+              <tr><th>Positivos no teste</th><td>69%</td><td>17%</td></tr>
+            </tbody>
+          </table>
+          <p class="cap"><b>Tabela 1 –</b> Campeões no conjunto de teste (1.677 e 1.617 faturas). Dados sintéticos: os números verificam o protocolo de treino, não o comportamento real de pagamento.</p>
+          <!-- docs/model-synthetic-default.md: positive rate 16.64%, majority-class accuracy 0.8336 -->
+          <div class="question why">
+            <span class="lbl">Por que precisão média?</span>
+            <p>Só 17% das faturas a vencer viram inadimplência, então dizer sempre “vai pagar” acerta 83%. A precisão média mede outra coisa: se quem não vai pagar aparece no topo da lista, que é o que a fila usa.</p>
+          </div>
+        </div>
+
+        <div class="charts">
+          <figure class="fig">
+            <div class="chart-title">Precisão média no teste</div>
+            <div class="legend">
+              <span><i style="background:#C00000"></i>Modelo campeão</span>
+              <span><i style="background:#BDBDBD"></i>Palpite majoritário</span>
+            </div>
+            <!-- average_precision, test: propensity 0.8559 vs 0.6905; default 0.4062 vs 0.1664.
+                 x = v * 300 -->
+            <svg class="dia" viewBox="0 0 375 82" role="img" aria-label="Gráfico: precisão média dos modelos contra o palpite majoritário">
+              <text class="k" x="0" y="8">Pagamento em 30 dias</text>
+              <rect x="0" y="12" width="256.8" height="11" fill="#C00000"/>
+              <text class="s" x="260.8" y="20.6">0,856</text>
+              <rect x="0" y="25" width="207.3" height="11" fill="#BDBDBD"/>
+              <text class="s g" x="211.3" y="33.6">0,691</text>
+
+              <text class="k" x="0" y="54">Inadimplência futura</text>
+              <rect x="0" y="58" width="121.8" height="11" fill="#C00000"/>
+              <text class="s" x="125.8" y="66.6">0,406 <tspan class="red" font-weight="700">· 2,4× o palpite</tspan></text>
+              <rect x="0" y="71" width="49.8" height="11" fill="#BDBDBD"/>
+              <text class="s g" x="53.8" y="79.6">0,166</text>
+            </svg>
+            <figcaption><b>Figura 1 –</b> Os dois modelos acima do palpite que ignora os dados.</figcaption>
+          </figure>
+
+          <figure class="fig">
+            <div class="chart-title">O que mais pesa na decisão</div>
+            <!-- docs/interpretability-synthetic-*.md, "Permutation importance" (test split), top 4.
+                 propensity: hist_avg_days_late .03345, hist_late_rate .01112, hist_response_rate .00587, amount_to_limit_ratio .00376
+                 default:    hist_response_rate .02668, hist_avg_days_late .01341, hist_late_rate .01319, hist_recent_days_late .01042
+                 bar = v * 4857 (0.035 -> 170), from x = 146 -->
+            <svg class="dia" viewBox="0 0 375 122" role="img" aria-label="Gráfico: importância por permutação dos atributos">
+              <text class="k" x="0" y="10">Pagamento em 30 dias</text>
+              <g fill="#C00000">
+                <rect x="146" y="14" width="162.5" height="9"/>
+                <rect x="146" y="26" width="54.0" height="9"/>
+                <rect x="146" y="38" width="28.5" height="9"/>
+                <rect x="146" y="50" width="18.3" height="9"/>
+              </g>
+              <text class="s e" x="140" y="21.5">atraso médio anterior</text>
+              <text class="s e" x="140" y="33.5">taxa de atrasos</text>
+              <text class="s e" x="140" y="45.5">taxa de resposta</text>
+              <text class="s e" x="140" y="57.5">valor ÷ limite</text>
+              <text class="s g" x="312.5" y="21.5">0,033</text>
+              <text class="s g" x="204" y="33.5">0,011</text>
+              <text class="s g" x="178.5" y="45.5">0,006</text>
+              <text class="s g" x="168.3" y="57.5">0,004</text>
+
+              <text class="k" x="0" y="74">Inadimplência futura</text>
+              <g fill="#C00000">
+                <rect x="146" y="78" width="129.6" height="9"/>
+                <rect x="146" y="90" width="65.1" height="9"/>
+                <rect x="146" y="102" width="64.1" height="9"/>
+                <rect x="146" y="114" width="50.6" height="9"/>
+              </g>
+              <text class="s e" x="140" y="85.5">taxa de resposta</text>
+              <text class="s e" x="140" y="97.5">atraso médio anterior</text>
+              <text class="s e" x="140" y="109.5">taxa de atrasos</text>
+              <text class="s e" x="140" y="121.5">atraso recente</text>
+              <text class="s g" x="279.6" y="85.5">0,027</text>
+              <text class="s g" x="215.1" y="97.5">0,013</text>
+              <text class="s g" x="214.1" y="109.5">0,013</text>
+              <text class="s g" x="200.6" y="121.5">0,010</text>
+            </svg>
+            <figcaption><b>Figura 2 –</b> Queda da precisão média ao embaralhar cada atributo (teste): o histórico de atraso e de resposta domina.</figcaption>
+          </figure>
+        </div>
       </div>
     </section>
 
     <section>
-      <h2><span class="n">05</span>Arquitetura em produção</h2>
-      <!-- docs/observability.md, docs/voice-call.md, infra/ -->
-      <figure class="fig">
-      <svg class="dia" viewBox="0 0 781 132" role="img" aria-label="Diagrama de implantação na AWS">
-        <rect x="0" y="40" width="104" height="40" rx="3" fill="#F3F3F3"/>
-        <text class="k c" x="52" y="57">Visitante</text>
-        <text class="s c g" x="52" y="71">navegador ou QR</text>
-        <text class="s c g" x="52" y="92">tcc.gabrielfr.com</text>
-        <line x1="105" y1="60" x2="157" y2="60" stroke="#C00000" stroke-width="1.3" marker-end="url(#ah-red)"/>
-        <text class="s c red" x="128" y="55">HTTPS</text>
-
-        <rect x="142" y="0" width="468" height="132" rx="4" fill="none" stroke="#BDBDBD" stroke-width="0.6" stroke-dasharray="3 2"/>
-        <text class="s g" x="148" y="9">AWS · Terraform</text>
-        <rect x="150" y="14" width="452" height="86" rx="3" fill="#FAFAFA"/>
-        <text class="s g" x="156" y="24">EC2 · Docker Compose</text>
-
-        <rect x="158" y="30" width="62" height="64" rx="3" fill="#FBECEC"/>
-        <text class="k c red" x="189" y="60">Caddy</text>
-        <text class="s c g" x="189" y="73">TLS</text>
-
-        <g fill="#EDEDED">
-          <rect x="236" y="30" width="150" height="18" rx="3"/>
-          <rect x="236" y="53" width="150" height="18" rx="3"/>
-          <rect x="236" y="76" width="150" height="18" rx="3"/>
-        </g>
-        <text class="k" x="243" y="42">api · FastAPI</text>
-        <text class="k" x="243" y="65">call · voz</text>
-        <text class="k" x="243" y="88">LiveKit · WebRTC</text>
-        <g stroke="#8A8A8A" stroke-width="0.8" marker-end="url(#ah)">
-          <line x1="220.5" y1="39" x2="235" y2="39"/>
-          <line x1="220.5" y1="62" x2="235" y2="62"/>
-          <line x1="220.5" y1="85" x2="235" y2="85"/>
-        </g>
-
-        <rect x="402" y="30" width="192" height="29" rx="3" fill="#EDEDED"/>
-        <text class="k" x="409" y="42">Postgres + pgvector</text>
-        <text class="s g" x="409" y="54">volume EBS, dados sintéticos</text>
-        <rect x="402" y="65" width="192" height="29" rx="3" fill="#EDEDED"/>
-        <text class="k" x="409" y="77">Grafana LGTM</text>
-        <text class="s g" x="409" y="89">métricas, traces e logs (OTel)</text>
-        <g stroke="#8A8A8A" stroke-width="0.8" marker-end="url(#ah)">
-          <line x1="386.5" y1="42" x2="401" y2="42"/>
-          <line x1="386.5" y1="70" x2="401" y2="77"/>
-        </g>
-
-        <rect x="150" y="106" width="216" height="22" rx="3" fill="#F3F3F3"/>
-        <text class="k" x="157" y="120">S3 <tspan class="s g" font-weight="400">· modelos e artefatos</tspan></text>
-        <rect x="386" y="106" width="216" height="22" rx="3" fill="#F3F3F3"/>
-        <text class="k" x="393" y="120">SSM <tspan class="s g" font-weight="400">· segredos e deploy</tspan></text>
-
-        <rect x="640" y="4" width="141" height="38" rx="3" fill="#F3F3F3"/>
-        <text class="k c" x="710.5" y="19">Provedor LLM</text>
-        <text class="s c g" x="710.5" y="34">API externa</text>
-        <path d="M 386.5 35 H 394 V 23 H 639" fill="none" stroke="#8A8A8A" stroke-width="0.8" marker-end="url(#ah)"/>
-        <text class="s g" x="408" y="19.5">gera a resposta (opcional)</text>
-
-        <rect x="640" y="88" width="141" height="40" rx="3" fill="#F3F3F3"/>
-        <text class="k c" x="710.5" y="103">GitHub Actions</text>
-        <text class="s c g" x="710.5" y="118">testes · análise · build</text>
-        <line x1="639" y1="117" x2="603" y2="117" stroke="#000099" stroke-width="1.1" marker-end="url(#ah)"/>
-        <text class="s c" style="fill:#000099" x="621" y="112">OIDC</text>
-      </svg>
-      <figcaption><b>Figura 5 –</b> Uma instância EC2 com Docker Compose; o deploy entra por OIDC e SSM, sem chave fixa nem SSH.</figcaption>
-      </figure>
-    </section>
-
-    <section>
-      <h2><span class="n">06</span>Resultados</h2>
+      <h2><span class="n">05</span>Da previsão à fila de contato</h2>
       <div class="row">
-        <div class="heroes">
-          <!-- docs/experiment-results.md, "Paired differences", 2/day, system − semi-automated, +4.8 [+3.9, +5.8] -->
-          <div class="hero hl"><span class="v">+4,8 pp</span><span class="d">de valor recuperado em 30 dias quando o contato é escasso</span></div>
-          <!-- docs/experiment-results.md, "Compliance": 0 violations across all 1500 runs -->
-          <div class="hero hl"><span class="v">0</span><span class="d">violações das regras de cobrança em 1.500 simulações</span></div>
-          <!-- docs/voice-call.md / docs/voice-call-report-live.md: over WebRTC, median 2,174 ms -->
-          <div class="hero"><span class="v">2,2 s</span><span class="d">do fim da fala à resposta do agente na chamada</span></div>
-          <!-- docs/experiment-results.md, capacity 4: "R$ per R$ 1,000 gained" system 1.94, manual 34.62 -->
-          <div class="hero"><span class="v">R$ 1,94</span><span class="d">de custo por R$ 1.000 recuperado (mesa manual: R$ 34,62)</span></div>
+        <div>
+          <figure class="fig shot wide">
+            <img src="assets/tela-fila.png" alt="Fila de contato ordenada pelo modelo de pagamento">
+            <figcaption><b>Figura 3 –</b> A fila de contato: faturas vencidas ordenadas pela chance de pagar em 30 dias.</figcaption>
+          </figure>
         </div>
 
+        <div>
         <figure class="fig">
           <div class="chart-title">Valor em risco recuperado em até 30 dias</div>
           <div class="legend">
@@ -269,40 +253,47 @@
             <text class="s g" x="303" y="37">iguais:</text>
             <text class="s g" x="303" y="47">62,1%</text>
           </svg>
-          <figcaption><b>Figura 6 –</b> Simulação com 30 replicações pareadas (IC 95%).</figcaption>
+          <figcaption><b>Figura 4 –</b> Simulação com 30 replicações pareadas (IC 95%): a fila do modelo rende mais quanto menos contatos cabem no dia.</figcaption>
         </figure>
+        <div class="heroes">
+            <!-- docs/experiment-results.md, "Paired differences", 2/day, system − semi-automated, +4.8 [+3.9, +5.8] -->
+            <div class="hero hl"><span class="v">+4,8 pp</span><span class="d">de valor recuperado em 30 dias com a fila do modelo, quando o contato é escasso</span></div>
+            <!-- docs/experiment-results.md, capacity 4: "R$ per R$ 1,000 gained" system 1.94, manual 34.62 -->
+            <div class="hero"><span class="v">R$ 1,94</span><span class="d">de custo por R$ 1.000 recuperado (mesa manual: R$ 34,62)</span></div>
+          </div>
+        </div>
       </div>
     </section>
 
     <div class="row">
       <section>
-        <h2><span class="n">07</span>Engenharia</h2>
+        <h2><span class="n">06</span>Além dos modelos</h2>
         <ul class="eng">
-          <!-- `uv run pytest --collect-only -q` on 2026-11-14: 849 tests -->
-          <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="#C00000" stroke-width="1.8"/><path d="M7.5 12.3l3 3 6-6.5" fill="none" stroke="#C00000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span><strong>800+ testes</strong> automatizados (pytest)</span></li>
-          <!-- .github/workflows/ci.yml; infra/bootstrap/oidc.tf (GitHub OIDC roles) -->
-          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 8a7.5 7.5 0 0 0-13.5-1.5M5 16a7.5 7.5 0 0 0 13.5 1.5" fill="none" stroke="#C00000" stroke-width="1.8" stroke-linecap="round"/><path d="M4.5 3v4h4M19.5 21v-4h-4" fill="none" stroke="#C00000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span><strong>CI/CD</strong> no GitHub Actions, AWS via OIDC</span></li>
-          <!-- docs/static-analysis.md: ruff, Semgrep CE, gitleaks, pip-audit, Trivy, zizmor -->
+          <!-- docs/web-chat.md, docs/rag.md -->
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 4.5h17v11h-11l-6 4.5z" fill="none" stroke="#C00000" stroke-width="1.8" stroke-linejoin="round"/></svg>
+            <span><strong>Chat com RAG:</strong> responde da base, com a fonte, ou passa a um humano</span></li>
+          <!-- docs/voice-call.md / docs/voice-call-report-live.md: over WebRTC, median 2,174 ms -->
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3" fill="none" stroke="#C00000" stroke-width="1.8"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21.5" fill="none" stroke="#C00000" stroke-width="1.8" stroke-linecap="round"/></svg>
+            <span><strong>Chamada de voz:</strong> 2,2 s do fim da fala à resposta</span></li>
+          <!-- docs/collection-rules.md; docs/experiment-results.md, "Compliance": 0 violations across all 1500 runs -->
           <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l8 3v6c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10v-6z" fill="none" stroke="#C00000" stroke-width="1.8" stroke-linejoin="round"/><path d="M8.5 12l2.5 2.5 4.5-5" fill="none" stroke="#C00000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span><strong>6 ferramentas</strong> de análise: ruff, Semgrep, gitleaks, pip-audit, Trivy, zizmor</span></li>
-          <!-- infra/bootstrap, infra/app (Terraform roots) -->
+            <span><strong>Motor de regras:</strong> 0 violações em 1.500 simulações</span></li>
+          <!-- infra/bootstrap, infra/app (Terraform roots); .github/workflows/ci.yml -->
           <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 4.5-9 4.5-9-4.5z M3 12l9 4.5 9-4.5 M3 16.5l9 4.5 9-4.5" fill="none" stroke="#C00000" stroke-width="1.8" stroke-linejoin="round"/></svg>
-            <span><strong>Infraestrutura como código:</strong> Terraform na AWS</span></li>
-          <!-- docs/observability.md -->
-          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 13h4l2.5-6 4 11 3-8 1.5 3h4" fill="none" stroke="#C00000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span><strong>Observabilidade:</strong> OpenTelemetry + Grafana</span></li>
+            <span><strong>Produção na AWS:</strong> Terraform, deploy por OIDC</span></li>
+          <!-- `uv run pytest --collect-only -q` on 2026-11-14: 849 tests; docs/static-analysis.md -->
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="#C00000" stroke-width="1.8"/><path d="M7.5 12.3l3 3 6-6.5" fill="none" stroke="#C00000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span><strong>800+ testes</strong> e 6 ferramentas de análise estática</span></li>
         </ul>
       </section>
 
       <section>
-        <h2><span class="n">08</span>Conclusões</h2>
-        <!-- article/main.tex §5 (Discussão, Conclusão); docs/experiment-results.md Findings 1, 3, 7 -->
+        <h2><span class="n">07</span>Conclusões</h2>
+        <!-- docs/model-synthetic-*.md; article §5; docs/experiment-results.md Findings 1, 2 -->
         <ol class="concl">
-          <li><strong>Sim, com uma condição:</strong> a predição recupera mais quanto mais escasso é o contato (+4,7 a +4,8 pp com 2 a 4 contatos/dia) e não muda nada quando dá para contatar todos.</li>
-          <li><strong>A automação reduz o custo</strong> e cumpre as regras de cobrança sem nenhuma violação.</li>
-          <li><strong>A voz é viável:</strong> a chamada responde em cerca de 2 s com as mesmas garantias do chat.</li>
+          <li><strong>Os dois modelos aprendem:</strong> superam o palpite majoritário, e o histórico de atraso e de resposta é o que mais pesa.</li>
+          <li><strong>Acurácia engana:</strong> o modelo de inadimplência acerta menos que o palpite (0,782 contra 0,834) e ainda assim é o único útil.</li>
+          <li><strong>A fila é onde o modelo rende:</strong> +4,8 pp com contato escasso; os lembretes preventivos somam só 0,0 a 0,1 pp.</li>
         </ol>
         <p class="limits"><b>Limitações:</b> só dados sintéticos e simulação, que mostram o mecanismo, não o valor de uma operação real.</p>
       </section>
@@ -310,47 +301,38 @@
 
     <div class="row">
       <section>
-        <h2><span class="n">09</span>Acesse</h2>
-        <!-- QR targets: poster/qr-targets.conf (regenerated by `make poster`) -->
+        <h2><span class="n">08</span>Acesse</h2>
+        <!-- QR target: poster/qr-targets.conf (regenerated by `make poster`) -->
         <div class="access">
           <figure class="qr main" data-qr="prod">
             <div class="code"><img alt="QR code da aplicação em produção"></div>
             <div class="url"></div>
           </figure>
           <div>
-            <p class="cta">Aponte a câmera e converse com o agente</p>
-            <div class="qr-side">
-              <figure class="qr small" data-qr="repo">
-                <div class="code"><img alt="QR code do repositório"></div>
-                <div class="lbl">Repositório</div>
-              </figure>
-              <figure class="qr small" data-qr="docs">
-                <div class="code"><img alt="QR code da Wiki"></div>
-                <div class="lbl">Wiki</div>
-              </figure>
-              <!-- Demo video: set VIDEO_URL in qr-targets.conf. Empty -> this slot is removed. -->
-              <figure class="qr small" data-qr="video">
-                <div class="code"><img alt="QR code do vídeo de demonstração"></div>
-                <div class="lbl">Vídeo demo</div>
-              </figure>
-            </div>
+            <p class="cta">Aponte a câmera e teste os modelos</p>
+            <!-- src/collection/web/landing.html: /app/fila, /app/modelo, /app/modelo/inadimplencia, /app/chat, /app/call -->
+            <ul class="bullets try">
+              <li>Veja a fila ordenada pelo modelo</li>
+              <li>Simule uma fatura nos dois modelos</li>
+              <li>Converse com o agente por chat ou voz</li>
+            </ul>
           </div>
         </div>
       </section>
 
       <section>
-        <h2><span class="n">10</span>Referências</h2>
+        <h2><span class="n">09</span>Referências</h2>
         <!-- Entries from article/refs.bib, plus the Serasa 2025 indicator used by the pitch. -->
         <div class="refs">
-          <p>BRASIL. <strong>Lei nº 13.709/2018</strong>. Lei Geral de Proteção de Dados Pessoais (LGPD).</p>
-          <p>BRASIL. <strong>Lei nº 8.078/1990</strong>. Código de Defesa do Consumidor.</p>
+          <p>BREIMAN, L. Random forests. <strong>Machine Learning</strong>, v. 45, 2001.</p>
+          <p>CHAWLA, N. V. et al. SMOTE: synthetic minority over-sampling technique. <strong>JAIR</strong>, v. 16, 2002.</p>
           <p>CHEN, T.; GUESTRIN, C. XGBoost: a scalable tree boosting system. <strong>Proc. 22nd ACM SIGKDD</strong>, 2016.</p>
+          <p>LESSMANN, S. et al. Benchmarking state-of-the-art classification algorithms for credit scoring: an update of research. <strong>EJOR</strong>, v. 247, 2015.</p>
           <p>LEWIS, P. et al. Retrieval-augmented generation for knowledge-intensive NLP tasks. <strong>arXiv:2005.11401</strong>, 2020.</p>
-          <p>MORO, S.; CORTEZ, P.; RITA, P. A data-driven approach to predict the success of bank telemarketing. <strong>Decision Support Systems</strong>, v. 62, 2014.</p>
-          <p>RADFORD, A. et al. Robust speech recognition via large-scale weak supervision. <strong>arXiv:2212.04356</strong>, 2023.</p>
-          <p>REIMERS, N.; GUREVYCH, I. Sentence-BERT: sentence embeddings using Siamese BERT-networks. <strong>EMNLP-IJCNLP</strong>, 2019.</p>
+          <p>LUNDBERG, S. M.; LEE, S.-I. A unified approach to interpreting model predictions. <strong>NeurIPS</strong>, 2017.</p>
+          <p>PEDREGOSA, F. et al. Scikit-learn: machine learning in Python. <strong>JMLR</strong>, v. 12, 2011.</p>
           <p>SERASA EXPERIAN. <strong>Indicador de Inadimplência das Empresas</strong>. Dez. 2025.</p>
-          <p>WANG, L. et al. A survey on large language model based autonomous agents. <strong>Frontiers of Computer Science</strong>, v. 18, 2024.</p>
+          <p>BRASIL. <strong>Lei nº 13.709/2018</strong> (LGPD) e <strong>Lei nº 8.078/1990</strong> (CDC).</p>
         </div>
       </section>
     </div>
