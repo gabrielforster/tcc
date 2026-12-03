@@ -50,7 +50,7 @@ body {
 }
 
 .hdr {
-  height: 104mm;
+  height: 96mm;
   display: grid;
   grid-template-columns: 222mm 1fr;
   align-items: center;
@@ -464,7 +464,7 @@ figure.fig figcaption b {
 }
 
 .question.why {
-  margin-top: 8mm;
+  margin-top: 0;
 }
 .question.why p {
   font-size: 24pt;
@@ -619,7 +619,18 @@ figure.fig figcaption b {
   margin-top: 0;
 }
 
+.refs {
+  columns: 2;
+  column-gap: var(--gutter);
+}
+.focus {
+  font-size: 24pt;
+  font-weight: 700;
+  color: var(--red);
+  margin-bottom: 6mm;
+}
 .refs p {
+  break-inside: avoid;
   font-size: 20pt;
   line-height: 1.22;
   margin-bottom: 1.2mm;

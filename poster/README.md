@@ -3,19 +3,20 @@
 The A0 portrait poster (841 × 1189 mm) for the Poster + Demo Day, in pt-BR. It is a single
 HTML page printed to PDF by headless Chromium.
 
-The poster is about the two predictive models: whether an overdue invoice is paid within
-30 days (payment propensity) and whether an invoice not yet due goes past 60 days unpaid
-(future default). The chat, the voice call, the rules engine and the infrastructure are
-extras and get one line each.
+The poster is about the predictive (ML) module only: whether an overdue invoice is paid
+within 30 days (payment propensity) and whether an invoice not yet due goes past 60 days
+unpaid (future default). It covers what that module solves and delivers. The chat, the
+voice call and the rules engine are left out; the title and the research question stay
+because they are the thesis's own.
 
 The layout is editorial: a strict two-column grid with 30 mm margins and gutter, nine
 numbered sections (grey `01`–`09`, red uppercase letter-spaced title on a thin grey rule),
 light fills instead of outlined boxes, and red as the one strong accent. Reading order:
 contexto and a compact ética e LGPD list (left column) → the two models and their shared
-training protocol → model results (test table against the majority class, average
-precision chart, permutation importance) → from prediction to the contact queue (queue
-screenshot, recovery chart, two key numbers) → além dos modelos (the extras) → conclusões →
-one QR code → referências.
+training protocol → model results (test table against the majority class, permutation
+importance, why average precision) → from prediction to the contact queue (queue
+screenshot, recovery chart) → the predictive module's architecture, from data to what the
+API delivers → conclusões → one QR code → referências.
 
 ![preview](poster-preview.png)
 
@@ -120,8 +121,18 @@ at 0.9 rem, so its smallest text prints at 20 pt or more. It was captured with
 To recapture, run the server as in the main README, open `/app/fila` with the `aviso_lido`
 cookie set, and crop to the table.
 
-The chat and voice-call screenshots and the AWS architecture diagram were dropped when the
+The chat and voice-call screenshots and the whole-system AWS diagram were dropped when the
 poster moved its focus to the models; they are in the git history.
+
+Figure 4, the predictive module's architecture, follows the code: `collection train`
+(`src/collection/cli.py`) builds features from the history up to the reference date
+(`features/build.py`, leakage tests in `tests/test_features.py`) on pseudonymised data
+(`crypto.py`), and `models/store.py` publishes each champion as a `.joblib` in object
+storage (S3 in production) with a versioned `platform_model` row holding its metrics. The
+API loads the latest version at start-up (`api/app.py`, `load_published`) and serves
+`POST /score`, `GET /queue`, `POST /preview` (with per-row SHAP contributions) and
+`GET /models/{task}`, rejecting unknown feature columns with a 422. Update it if that path
+changes.
 
 ## Where every number comes from
 
@@ -136,17 +147,12 @@ Each number also has an HTML comment next to it in `index.html` naming its sourc
 | Tabela 1, pagamento | XGBoost + peso de classe; PM 0,856 (majoritária 0,691); AUC 0,742; revocação 0,963; acurácia 0,710 (majoritária 0,691); limiar 0,21; 69 % positivos; 1.677 faturas | `docs/model-synthetic-propensity.md`, *Test result* and *Against the majority-class baseline* (regenerated in #71) |
 | Tabela 1, inadimplência | XGBoost + peso de classe; PM 0,406 (majoritária 0,166); AUC 0,809; revocação 0,632; acurácia 0,782 (majoritária 0,834); limiar 0,63; 17 % positivos; 1.617 faturas | `docs/model-synthetic-default.md`, same sections |
 | 2,4× o palpite | 0,4062 / 0,1664 | same |
-| Figura 2 | top 4 by permutation importance on the test split | `docs/interpretability-synthetic-*.md`, *Permutation importance* |
+| Só 17 %, acerta 83 % | positive rate 16,64 %, majority accuracy 0,8336 | `docs/model-synthetic-default.md` |
+| Figura 1 | top 4 by permutation importance on the test split | `docs/interpretability-synthetic-*.md`, *Permutation importance* |
 | Recuperado a mais com contato escasso | +4,8 pp | `docs/experiment-results.md`, *Paired differences*, 2/day, system − semi-automated, +4.8 [+3.9, +5.8] |
-| Custo por R$ 1.000 recuperado | R$ 1,94 sistema × R$ 34,62 manual (4 contatos/dia) | `docs/experiment-results.md`, column *R$ per R$ 1,000 gained*; Finding 3 |
-| Curvas da Figura 4 | sistema 57,6 / 59,2 / 61,0 / 62,1 %; semiautomático 52,8 / 54,5 / 59,7 / 62,1 %; manual 52,5 / 53,9 / 57,9 / 62,1 % (2/4/8/16 por dia) | `docs/experiment-results.md`, *Arms by daily capacity* |
+| Curvas da Figura 3 | sistema 57,6 / 59,2 / 61,0 / 62,1 %; semiautomático 52,8 / 54,5 / 59,7 / 62,1 %; manual 52,5 / 53,9 / 57,9 / 62,1 % (2/4/8/16 por dia) | `docs/experiment-results.md`, *Arms by daily capacity* |
 | Simulação | 30 replicações, IC 95 % | `docs/experiment-results.md`, generated header |
 | Lembretes preventivos | 0,0 a 0,1 pp | `docs/experiment-results.md`, Finding 2 (ablation) |
-| Violações | 0 em 1.500 simulações | `docs/experiment-results.md`, *Compliance* (0 violations across all 1500 runs) |
-| Turno da chamada | 2,2 s | `docs/voice-call.md` / `docs/voice-call-report-live.md`: 2,174 ms median over WebRTC |
-| Ética e LGPD | 6 meses de retenção | `docs/architecture.md`, `transcript_retention_days` (180) |
-| Testes | 800+ | `uv run pytest --collect-only -q` on 2026-11-14: 849 tests |
-| Ferramentas de análise | 6 | `docs/static-analysis.md`: ruff, Semgrep CE, gitleaks, pip-audit, Trivy, zizmor |
 
 The model metrics come from the synthetic generator, and `docs/model-synthetic-*.md` warns
 they verify the training protocol rather than describe real payment behaviour. The poster

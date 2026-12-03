@@ -11,6 +11,9 @@
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8A8A8A"/>
+    </marker>
     <marker id="ah-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#C00000"/>
     </marker>
@@ -57,18 +60,19 @@
 
       <section>
         <h2><span class="n">02</span>Ética e LGPD</h2>
-        <!-- D1/article §3.1, docs/architecture.md, docs/web-chat.md, docs/outreach.md -->
+        <!-- D1/article §3.1 (anonymization), docs/architecture.md, docs/collection-rules.md -->
         <ul class="ethics">
           <li>Só dados sintéticos</li>
           <li>Pseudônimos HMAC por inquilino</li>
           <li><em>Opt-out</em> antes de qualquer contato</li>
-          <li>Transcrições expiram em 6 meses</li>
+          <li>Identificadores diretos descartados</li>
         </ul>
       </section>
       </div>
 
       <section>
         <h2><span class="n">03</span>Dois modelos preditivos</h2>
+        <p class="focus">O foco deste pôster é o módulo preditivo: prever quem vai pagar e quem vai ficar inadimplente.</p>
         <!-- README "Predictive tasks"; docs/model-synthetic-*.md -->
         <div class="tasks">
           <div class="task">
@@ -126,38 +130,9 @@
             </tbody>
           </table>
           <p class="cap"><b>Tabela 1 –</b> Campeões no conjunto de teste (1.677 e 1.617 faturas). Dados sintéticos: os números verificam o protocolo de treino, não o comportamento real de pagamento.</p>
-          <!-- docs/model-synthetic-default.md: positive rate 16.64%, majority-class accuracy 0.8336 -->
-          <div class="question why">
-            <span class="lbl">Por que precisão média?</span>
-            <p>Só 17% das faturas a vencer viram inadimplência, então dizer sempre “vai pagar” acerta 83%. A precisão média mede outra coisa: se quem não vai pagar aparece no topo da lista, que é o que a fila usa.</p>
-          </div>
         </div>
 
         <div class="charts">
-          <figure class="fig">
-            <div class="chart-title">Precisão média no teste</div>
-            <div class="legend">
-              <span><i style="background:#C00000"></i>Modelo campeão</span>
-              <span><i style="background:#BDBDBD"></i>Palpite majoritário</span>
-            </div>
-            <!-- average_precision, test: propensity 0.8559 vs 0.6905; default 0.4062 vs 0.1664.
-                 x = v * 300 -->
-            <svg class="dia" viewBox="0 0 375 82" role="img" aria-label="Gráfico: precisão média dos modelos contra o palpite majoritário">
-              <text class="k" x="0" y="8">Pagamento em 30 dias</text>
-              <rect x="0" y="12" width="256.8" height="11" fill="#C00000"/>
-              <text class="s" x="260.8" y="20.6">0,856</text>
-              <rect x="0" y="25" width="207.3" height="11" fill="#BDBDBD"/>
-              <text class="s g" x="211.3" y="33.6">0,691</text>
-
-              <text class="k" x="0" y="54">Inadimplência futura</text>
-              <rect x="0" y="58" width="121.8" height="11" fill="#C00000"/>
-              <text class="s" x="125.8" y="66.6">0,406 <tspan class="red" font-weight="700">· 2,4× o palpite</tspan></text>
-              <rect x="0" y="71" width="49.8" height="11" fill="#BDBDBD"/>
-              <text class="s g" x="53.8" y="79.6">0,166</text>
-            </svg>
-            <figcaption><b>Figura 1 –</b> Os dois modelos acima do palpite que ignora os dados.</figcaption>
-          </figure>
-
           <figure class="fig">
             <div class="chart-title">O que mais pesa na decisão</div>
             <!-- docs/interpretability-synthetic-*.md, "Permutation importance" (test split), top 4.
@@ -197,8 +172,13 @@
               <text class="s g" x="214.1" y="109.5">0,013</text>
               <text class="s g" x="200.6" y="121.5">0,010</text>
             </svg>
-            <figcaption><b>Figura 2 –</b> Queda da precisão média ao embaralhar cada atributo (teste): o histórico de atraso e de resposta domina.</figcaption>
+            <figcaption><b>Figura 1 –</b> Queda da precisão média ao embaralhar cada atributo (teste): o histórico de atraso e de resposta domina.</figcaption>
           </figure>
+          <!-- docs/model-synthetic-default.md: positive rate 16.64%, majority-class accuracy 0.8336 -->
+          <div class="question why">
+            <span class="lbl">Por que precisão média?</span>
+            <p>Só 17% das faturas a vencer viram inadimplência: dizer sempre “vai pagar” acerta 83%. A precisão média mede se os inadimplentes vêm no topo; nela, o modelo chega a 2,4× o palpite.</p>
+          </div>
         </div>
       </div>
     </section>
@@ -209,7 +189,7 @@
         <div>
           <figure class="fig shot wide">
             <img src="assets/tela-fila.png" alt="Fila de contato ordenada pelo modelo de pagamento">
-            <figcaption><b>Figura 3 –</b> A fila de contato: faturas vencidas ordenadas pela chance de pagar em 30 dias.</figcaption>
+            <figcaption><b>Figura 2 –</b> A fila de contato: faturas vencidas ordenadas pela chance de pagar em 30 dias.</figcaption>
           </figure>
         </div>
 
@@ -253,40 +233,74 @@
             <text class="s g" x="303" y="37">iguais:</text>
             <text class="s g" x="303" y="47">62,1%</text>
           </svg>
-          <figcaption><b>Figura 4 –</b> Simulação com 30 replicações pareadas (IC 95%): a fila do modelo rende mais quanto menos contatos cabem no dia.</figcaption>
+          <figcaption><b>Figura 3 –</b> Simulação com 30 replicações pareadas (IC 95%): a fila do modelo rende mais quanto menos contatos cabem no dia.</figcaption>
         </figure>
-        <div class="heroes">
-            <!-- docs/experiment-results.md, "Paired differences", 2/day, system − semi-automated, +4.8 [+3.9, +5.8] -->
-            <div class="hero hl"><span class="v">+4,8 pp</span><span class="d">de valor recuperado em 30 dias com a fila do modelo, quando o contato é escasso</span></div>
-            <!-- docs/experiment-results.md, capacity 4: "R$ per R$ 1,000 gained" system 1.94, manual 34.62 -->
-            <div class="hero"><span class="v">R$ 1,94</span><span class="d">de custo por R$ 1.000 recuperado (mesa manual: R$ 34,62)</span></div>
-          </div>
         </div>
       </div>
     </section>
 
-    <div class="row">
-      <section>
-        <h2><span class="n">06</span>Além dos modelos</h2>
-        <ul class="eng">
-          <!-- docs/web-chat.md, docs/rag.md -->
-          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 4.5h17v11h-11l-6 4.5z" fill="none" stroke="#C00000" stroke-width="1.8" stroke-linejoin="round"/></svg>
-            <span><strong>Chat com RAG:</strong> responde da base, com a fonte, ou passa a um humano</span></li>
-          <!-- docs/voice-call.md / docs/voice-call-report-live.md: over WebRTC, median 2,174 ms -->
-          <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3" fill="none" stroke="#C00000" stroke-width="1.8"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21.5" fill="none" stroke="#C00000" stroke-width="1.8" stroke-linecap="round"/></svg>
-            <span><strong>Chamada de voz:</strong> 2,2 s do fim da fala à resposta</span></li>
-          <!-- docs/collection-rules.md; docs/experiment-results.md, "Compliance": 0 violations across all 1500 runs -->
-          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l8 3v6c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10v-6z" fill="none" stroke="#C00000" stroke-width="1.8" stroke-linejoin="round"/><path d="M8.5 12l2.5 2.5 4.5-5" fill="none" stroke="#C00000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span><strong>Motor de regras:</strong> 0 violações em 1.500 simulações</span></li>
-          <!-- infra/bootstrap, infra/app (Terraform roots); .github/workflows/ci.yml -->
-          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 4.5-9 4.5-9-4.5z M3 12l9 4.5 9-4.5 M3 16.5l9 4.5 9-4.5" fill="none" stroke="#C00000" stroke-width="1.8" stroke-linejoin="round"/></svg>
-            <span><strong>Produção na AWS:</strong> Terraform, deploy por OIDC</span></li>
-          <!-- `uv run pytest --collect-only -q` on 2026-11-14: 849 tests; docs/static-analysis.md -->
-          <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="#C00000" stroke-width="1.8"/><path d="M7.5 12.3l3 3 6-6.5" fill="none" stroke="#C00000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span><strong>800+ testes</strong> e 6 ferramentas de análise estática</span></li>
-        </ul>
-      </section>
+    <section>
+      <h2><span class="n">06</span>Arquitetura do módulo preditivo</h2>
+      <!-- src/collection/cli.py (train), models/store.py (publish: .joblib in object storage, platform_model row
+           with version and metrics), api/app.py (load_published), README "Scoring API" and "Public demo pages",
+           data/sources/*, crypto.py (HMAC per tenant), features/build.py, tests/test_features.py -->
+      <figure class="fig">
+      <svg class="dia" viewBox="0 0 781 116" role="img" aria-label="Diagrama do módulo preditivo: do dado à fila">
+        <text class="s red ls" x="0" y="7" font-weight="700">TREINO · collection train</text>
+        <g fill="#F3F3F3">
+          <rect x="0" y="12" width="145" height="30" rx="3"/>
+          <rect x="159" y="12" width="145" height="30" rx="3"/>
+          <rect x="318" y="12" width="145" height="30" rx="3"/>
+          <rect x="477" y="12" width="145" height="30" rx="3"/>
+        </g>
+        <rect x="636" y="12" width="145" height="30" rx="3" fill="#FBECEC"/>
+        <text class="k c" x="72.5" y="24.5">Dados</text>
+        <text class="s c g" x="72.5" y="36">sintético (+ conector ERP)</text>
+        <text class="k c" x="231.5" y="24.5">Anonimização</text>
+        <text class="s c g" x="231.5" y="36">pseudônimos HMAC (LGPD)</text>
+        <text class="k c" x="390.5" y="24.5">Atributos</text>
+        <text class="s c g" x="390.5" y="36">histórico até a referência</text>
+        <text class="k c" x="549.5" y="24.5">Treino e seleção</text>
+        <text class="s c g" x="549.5" y="36">6 candidatos · maior PM</text>
+        <text class="k c red" x="708.5" y="24.5">Registro versionado</text>
+        <text class="s c g" x="708.5" y="36">pesos no S3 · métricas</text>
+        <g stroke="#8A8A8A" stroke-width="0.8" marker-end="url(#ah)">
+          <line x1="145.5" y1="27" x2="158" y2="27"/>
+          <line x1="304.5" y1="27" x2="317" y2="27"/>
+          <line x1="463.5" y1="27" x2="476" y2="27"/>
+          <line x1="622.5" y1="27" x2="635" y2="27"/>
+          <line x1="708.5" y1="42.5" x2="708.5" y2="55"/>
+        </g>
 
+        <rect x="0" y="56" width="781" height="18" rx="3" fill="#FBECEC"/>
+        <text class="k" x="7" y="68">API de pontuação <tspan class="s g" font-weight="400">· FastAPI · carrega a última versão · recusa colunas que o modelo não conhece</tspan></text>
+        <g stroke="#8A8A8A" stroke-width="0.8" marker-end="url(#ah)">
+          <line x1="91" y1="74.5" x2="91" y2="85"/>
+          <line x1="293" y1="74.5" x2="293" y2="85"/>
+          <line x1="495" y1="74.5" x2="495" y2="85"/>
+          <line x1="697" y1="74.5" x2="697" y2="85"/>
+        </g>
+
+        <g fill="#F3F3F3">
+          <rect x="0" y="86" width="182" height="30" rx="3"/>
+          <rect x="202" y="86" width="182" height="30" rx="3"/>
+          <rect x="404" y="86" width="182" height="30" rx="3"/>
+          <rect x="606" y="86" width="175" height="30" rx="3"/>
+        </g>
+        <text class="k c" x="91" y="98.5">Fila priorizada</text>
+        <text class="s c g" x="91" y="110">quem contatar primeiro</text>
+        <text class="k c" x="293" y="98.5">Alerta preventivo</text>
+        <text class="s c g" x="293" y="110">risco antes do vencimento</text>
+        <text class="k c" x="495" y="98.5">Simulador com motivos</text>
+        <text class="s c g" x="495" y="110">probabilidade e SHAP</text>
+        <text class="k c" x="693.5" y="98.5">Pontuação em lote</text>
+        <text class="s c g" x="693.5" y="110">POST /score</text>
+      </svg>
+      <figcaption><b>Figura 4 –</b> Do dado à decisão: cada treino grava uma nova versão com suas métricas, e a API serve a mais recente.</figcaption>
+      </figure>
+    </section>
+
+    <div class="row">
       <section>
         <h2><span class="n">07</span>Conclusões</h2>
         <!-- docs/model-synthetic-*.md; article §5; docs/experiment-results.md Findings 1, 2 -->
@@ -297,9 +311,6 @@
         </ol>
         <p class="limits"><b>Limitações:</b> só dados sintéticos e simulação, que mostram o mecanismo, não o valor de uma operação real.</p>
       </section>
-    </div>
-
-    <div class="row">
       <section>
         <h2><span class="n">08</span>Acesse</h2>
         <!-- QR target: poster/qr-targets.conf (regenerated by `make poster`) -->
@@ -310,32 +321,32 @@
           </figure>
           <div>
             <p class="cta">Aponte a câmera e teste os modelos</p>
-            <!-- src/collection/web/landing.html: /app/fila, /app/modelo, /app/modelo/inadimplencia, /app/chat, /app/call -->
+            <!-- src/collection/web/landing.html: /app/fila, /app/modelo, /app/modelo/inadimplencia (contributions table) -->
             <ul class="bullets try">
               <li>Veja a fila ordenada pelo modelo</li>
               <li>Simule uma fatura nos dois modelos</li>
-              <li>Converse com o agente por chat ou voz</li>
+              <li>Veja o que pesou em cada previsão</li>
             </ul>
           </div>
         </div>
       </section>
 
-      <section>
-        <h2><span class="n">09</span>Referências</h2>
-        <!-- Entries from article/refs.bib, plus the Serasa 2025 indicator used by the pitch. -->
-        <div class="refs">
-          <p>BREIMAN, L. Random forests. <strong>Machine Learning</strong>, v. 45, 2001.</p>
-          <p>CHAWLA, N. V. et al. SMOTE: synthetic minority over-sampling technique. <strong>JAIR</strong>, v. 16, 2002.</p>
-          <p>CHEN, T.; GUESTRIN, C. XGBoost: a scalable tree boosting system. <strong>Proc. 22nd ACM SIGKDD</strong>, 2016.</p>
-          <p>LESSMANN, S. et al. Benchmarking state-of-the-art classification algorithms for credit scoring: an update of research. <strong>EJOR</strong>, v. 247, 2015.</p>
-          <p>LEWIS, P. et al. Retrieval-augmented generation for knowledge-intensive NLP tasks. <strong>arXiv:2005.11401</strong>, 2020.</p>
-          <p>LUNDBERG, S. M.; LEE, S.-I. A unified approach to interpreting model predictions. <strong>NeurIPS</strong>, 2017.</p>
-          <p>PEDREGOSA, F. et al. Scikit-learn: machine learning in Python. <strong>JMLR</strong>, v. 12, 2011.</p>
-          <p>SERASA EXPERIAN. <strong>Indicador de Inadimplência das Empresas</strong>. Dez. 2025.</p>
-          <p>BRASIL. <strong>Lei nº 13.709/2018</strong> (LGPD) e <strong>Lei nº 8.078/1990</strong> (CDC).</p>
-        </div>
-      </section>
     </div>
+
+    <section class="refs-sec">
+      <h2><span class="n">09</span>Referências</h2>
+      <!-- Entries from article/refs.bib, plus the Serasa 2025 indicator used by the pitch. -->
+      <div class="refs">
+        <p>BREIMAN, L. Random forests. <strong>Machine Learning</strong>, v. 45, 2001.</p>
+        <p>CHAWLA, N. V. et al. SMOTE: synthetic minority over-sampling technique. <strong>JAIR</strong>, v. 16, 2002.</p>
+        <p>CHEN, T.; GUESTRIN, C. XGBoost: a scalable tree boosting system. <strong>Proc. 22nd ACM SIGKDD</strong>, 2016.</p>
+        <p>LESSMANN, S. et al. Benchmarking state-of-the-art classification algorithms for credit scoring: an update of research. <strong>EJOR</strong>, v. 247, 2015.</p>
+        <p>LUNDBERG, S. M.; LEE, S.-I. A unified approach to interpreting model predictions. <strong>NeurIPS</strong>, 2017.</p>
+        <p>PEDREGOSA, F. et al. Scikit-learn: machine learning in Python. <strong>JMLR</strong>, v. 12, 2011.</p>
+        <p>SERASA EXPERIAN. <strong>Indicador de Inadimplência das Empresas</strong>. Dez. 2025.</p>
+        <p>BRASIL. <strong>Lei nº 13.709/2018</strong> (LGPD) e <strong>Lei nº 8.078/1990</strong> (CDC).</p>
+      </div>
+    </section>
 
   </main>
 
