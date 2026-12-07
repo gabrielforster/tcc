@@ -148,6 +148,18 @@ given `DEFAULT_TENANT_SLUG=desenvolvimento`, so no key has to be copied from the
 output. `make dev-logs` follows both servers, `make dev-stop` stops them and leaves the
 infrastructure up, `make down` stops everything (volumes are kept).
 
+To see what production serves (the landing page and the two model pages, no chat and no
+call), run the API from this checkout with the chat turned off:
+
+```sh
+make setup                # once: .venv with Python 3.12
+make site                 # Postgres + MinIO, migrations, seed, then the API on :8000 with --reload
+```
+
+Then open http://127.0.0.1:8000/, acknowledge the notice, and try `/app/modelo`,
+`/app/modelo/inadimplencia` and `/app/fila`. The model pages need published models in
+MinIO; if `/health` lists none, run `COLLECTION_TENANT=desenvolvimento make pipeline train`.
+
 For iterating on the code, the same servers run from a checkout with uv, against the same
 infrastructure (`make up` starts it without the app containers):
 
@@ -170,11 +182,10 @@ make test lint            # database tests run only against TEST_DATABASE_URL, n
 | Compose file | `docker-compose.yml`, project `tcc` | `deploy/compose.prod.yml`, project `tcc-prod` |
 | App image | built locally as `tcc:dev` | `ghcr.io/gabrielforster/tcc:<sha>`, built by CI |
 | Networking | host network, servers on 127.0.0.1 | bridge network behind Caddy, servers on 0.0.0.0 |
-| TLS and ingress | none: plain HTTP on :8000 and :8100 | Caddy with Let's Encrypt; TURN over TLS on :443 |
+| TLS and ingress | none: plain HTTP on :8000 and :8100 | Caddy with Let's Encrypt |
 | Object storage | MinIO, fixed dev keys | AWS S3, credentials from the instance role |
 | Database | Postgres container, `pgdata` volume | Postgres container, data on a separate EBS volume |
-| LLM | template responder, or local Ollama (`make ollama`) | hosted provider, key in SSM Parameter Store |
-| LiveKit | `--dev` mode, `devkey`/`secret`, media on 127.0.0.1 | real key pair, public IP via STUN, TURN relay |
+| Chat, voice call, LLM, LiveKit | all on (`make dev`); `make site` turns them off | not deployed: `CHAT_ENABLED=false` |
 | Configuration | `.env` (optional; defaults match compose) | `.env` rendered from SSM `/tcc/prod/*` by `deploy.sh` |
 | Observability | off (no `OTEL_EXPORTER_OTLP_ENDPOINT`) | OpenTelemetry to Grafana (`lgtm`) |
 | Data | synthetic, seeded by `make dev` / `make seed` | synthetic only, seeded on every deploy |
@@ -241,10 +252,9 @@ Production is one EC2 host running [`deploy/compose.prod.yml`](./deploy/compose.
 
 | Service | What |
 |---|---|
-| `caddy` | TLS (Let's Encrypt) and routing by host; built with caddy-l4 so TURN over TLS shares :443 ([`deploy/Caddyfile`](./deploy/Caddyfile)) |
-| `api`, `call` | This image, `collection serve` and `collection call serve` |
+| `caddy` | TLS (Let's Encrypt) and routing by host ([`deploy/Caddyfile`](./deploy/Caddyfile)) |
+| `api` | This image, `collection serve` with `CHAT_ENABLED=false`: the landing page, the model pages, the queue and their API |
 | `migrate` | One-shot, run on every deploy: `db upgrade`, then the idempotent `tenant seed` |
-| `livekit` | The WebRTC server, with its TURN relay behind Caddy |
 | `postgres` | pgvector, data on the separate EBS volume (`/srv/tcc/data/postgres`) |
 | `lgtm`, `otelcol` | Observability: traces, metrics and logs in Grafana, behind a login — see [`docs/observability.md`](./docs/observability.md) |
 
@@ -343,10 +353,10 @@ pessoas, reais"*.
 
 The acknowledgement is a cookie (`aviso_lido`, 30 days, `HttpOnly`), not localStorage,
 because only a cookie reaches the server: a direct link to `/app/...` is answered with a
-redirect to `/` before the page exists, on both servers. In production Caddy routes
-`/app/call*` and `/call/*` to the call server and everything else to the API; locally the
-two run on two ports, and `API_PUBLIC_URL` / `CALL_PUBLIC_URL` make each one's links reach
-the other.
+redirect to `/` before the page exists, on both servers. Production deploys only the API
+with `CHAT_ENABLED=false`, which drops `/app/chat` and `/app/call` and every link to them;
+locally (`make dev`) the two servers run on two ports, and `API_PUBLIC_URL` /
+`CALL_PUBLIC_URL` make each one's links reach the other.
 
 ### Multi-agent architecture
 

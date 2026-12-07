@@ -11,9 +11,9 @@ variable "availability_zone" {
 }
 
 variable "instance_type" {
-  description = "EC2 instance type. t3.large (2 vCPU, 8 GiB) fits the API, call server, LiveKit, Postgres and the Grafana stack with the baked-in speech models."
+  description = "EC2 instance type. t3.small (2 vCPU, 2 GiB, plus the swap file user data creates) runs the API, Postgres and the Grafana stack; the chat and the voice call are not deployed."
   type        = string
-  default     = "t3.large"
+  default     = "t3.small"
 }
 
 variable "root_volume_size_gb" {
@@ -34,39 +34,10 @@ variable "app_domain" {
   default     = "tcc.gabrielfr.com"
 }
 
-variable "rtc_domain" {
-  description = "LiveKit signaling hostname (RTC_DOMAIN)."
-  type        = string
-  default     = "rtc.tcc.gabrielfr.com"
-}
-
-variable "turn_domain" {
-  description = "TURN/TLS hostname (TURN_DOMAIN)."
-  type        = string
-  default     = "turn.tcc.gabrielfr.com"
-}
-
 variable "grafana_domain" {
   description = "Grafana hostname (GRAFANA_DOMAIN)."
   type        = string
   default     = "grafana.tcc.gabrielfr.com"
-}
-
-variable "llm_provider" {
-  description = "LLM_PROVIDER for the app (anthropic or openai, the latter for any OpenAI-protocol endpoint)."
-  type        = string
-  default     = "anthropic"
-
-  validation {
-    condition     = contains(["anthropic", "openai"], var.llm_provider)
-    error_message = "llm_provider must be \"anthropic\" or \"openai\"."
-  }
-}
-
-variable "llm_model" {
-  description = "LLM_MODEL for the app."
-  type        = string
-  default     = "claude-sonnet-5-5"
 }
 
 variable "call_audio_retention_days" {

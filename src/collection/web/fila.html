@@ -704,8 +704,7 @@ async function load() {
     show(
       "",
       "<p><strong>Nenhum modelo treinado ainda.</strong> A fila aparece aqui assim que um modelo " +
-        "de propensão for publicado (<code>collection train</code>). Enquanto isso, o chat e a " +
-        "chamada funcionam normalmente.</p>",
+        "de propensão for publicado (<code>collection train</code>).</p>",
     );
     return;
   }
@@ -900,6 +899,8 @@ function renderItem(d) {
     );
   }
 
+  // No links when the chat and the call are not deployed.
+  if (!d.links.chat) return;
   body.append(
     el(
       "div",

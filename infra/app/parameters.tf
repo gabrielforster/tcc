@@ -5,21 +5,13 @@ locals {
     AWS_REGION     = var.region
     S3_BUCKET      = aws_s3_bucket.app.bucket
     APP_DOMAIN     = var.app_domain
-    RTC_DOMAIN     = var.rtc_domain
-    TURN_DOMAIN    = var.turn_domain
     GRAFANA_DOMAIN = var.grafana_domain
-    LLM_PROVIDER   = var.llm_provider
-    LLM_MODEL      = var.llm_model
     DATA_SOURCE    = "synthetic"
   }
 
   # Values are set out of band with `aws ssm put-parameter --overwrite`.
   secret_parameters = toset([
-    "ANTHROPIC_API_KEY",
-    "LLM_API_KEY",
     "ANONYMIZATION_SALT",
-    "LIVEKIT_API_KEY",
-    "LIVEKIT_API_SECRET",
     "POSTGRES_PASSWORD",
     "GRAFANA_ADMIN_PASSWORD",
     "GRAFANA_VIEWER_PASSWORD",

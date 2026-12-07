@@ -139,7 +139,6 @@ services:
     environment:
       OTLP_ENDPOINT: http://127.0.0.1:4318
       API_HEALTH_URL: http://127.0.0.1:8000/health
-      CALL_HEALTH_URL: http://127.0.0.1:8100/health
       DEPLOYMENT_ENVIRONMENT: dev
     volumes:
       - ./deploy/lgtm/otelcol.yaml:/etc/otelcol/config.yaml:ro

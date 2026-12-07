@@ -296,6 +296,8 @@ def serve(
                 "[green]seed[/] scheduled contacts are seeded into this server's channel "
                 "at startup; the demo page identifies itself as the seeded customer"
             )
+    else:
+        console.print(f"[green]site[/] start at http://{host}:{port}/ (landing and model pages)")
     uvicorn.run("collection.api.app:app", host=host, port=port, reload=reload)
 
 

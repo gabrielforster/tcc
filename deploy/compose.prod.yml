@@ -19,8 +19,8 @@ x-app: &app
     S3_ENDPOINT_URL: ""
     S3_ACCESS_KEY: ""
     S3_SECRET_KEY: ""
-    # The server hands this same URL to the browser, so the agent also goes through Caddy.
-    LIVEKIT_URL: wss://${RTC_DOMAIN:?}
+    # Only the landing page and the model pages: the chat and the voice call are not deployed.
+    CHAT_ENABLED: "false"
     OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
     DEPLOYMENT_ENVIRONMENT: prod
   depends_on:
@@ -36,12 +36,10 @@ services:
     ports:
       - "80:80"
       - "443:443"
-      # TURN uses 3478, not UDP 443.
+      # HTTP/3.
       - "443:443/udp"
     environment:
       APP_DOMAIN: ${APP_DOMAIN:?}
-      RTC_DOMAIN: ${RTC_DOMAIN:?}
-      TURN_DOMAIN: ${TURN_DOMAIN:?}
       GRAFANA_DOMAIN: ${GRAFANA_DOMAIN:?}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
@@ -71,26 +69,6 @@ services:
       start_period: 120s
     mem_limit: 2g
 
-  call:
-    <<: *app
-    command: ["collection", "call", "serve"]
-    environment:
-      <<: *app-env
-      OTEL_SERVICE_NAME: collection-call
-    volumes:
-      # Personal data with a retention window; `conversations purge` erases it.
-      - ${DATA_DIR:-/srv/tcc/data}/calls:/app/data/calls
-    healthcheck:
-      test:
-        - CMD
-        - python
-        - -c
-        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/health', timeout=4)"
-      interval: 15s
-      timeout: 5s
-      retries: 5
-      start_period: 180s
-    mem_limit: 2560m
 
   # One-shot; deploy.sh runs it with `compose run` before `up`.
   migrate:
@@ -99,40 +77,6 @@ services:
     profiles: ["migrate"]
     command: ["sh", "-c", "collection db upgrade && collection tenant seed"]
 
-  livekit:
-    image: livekit/livekit-server:v1.13.11
-    restart: unless-stopped
-    logging: *logging
-    environment:
-      # Inline so compose can interpolate TURN_DOMAIN, which a mounted livekit.yaml could not.
-      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:?}: ${LIVEKIT_API_SECRET:?}"
-      LIVEKIT_CONFIG: |
-        port: 7880
-        rtc:
-          # One TCP and one UDP port instead of a 10k UDP range Docker would publish one by one.
-          tcp_port: 7881
-          udp_port: 7882
-          # On a bridge network LiveKit only sees its private address.
-          use_external_ip: true
-        turn:
-          enabled: true
-          domain: ${TURN_DOMAIN:?}
-          # Caddy terminates TLS on :443 and forwards plain TURN here.
-          tls_port: 5349
-          external_tls: true
-          udp_port: 3478
-        logging:
-          level: info
-    ports:
-      - "7881:7881"
-      - "7882:7882/udp"
-      - "3478:3478/udp"
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:7880/"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-    mem_limit: 512m
 
   postgres:
     image: pgvector/pgvector:pg16
@@ -212,7 +156,6 @@ services:
     environment:
       OTLP_ENDPOINT: http://lgtm:4318
       API_HEALTH_URL: http://api:8000/health
-      CALL_HEALTH_URL: http://call:8100/health
       DEPLOYMENT_ENVIRONMENT: prod
     volumes:
       - ./lgtm/otelcol.yaml:/etc/otelcol/config.yaml:ro

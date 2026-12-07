@@ -64,6 +64,11 @@ def create_landing_router(chat_enabled: bool) -> APIRouter:
             html = pages.keep_section(html, keep="picker", drop="gate")
         else:
             html = pages.keep_section(html, keep="gate", drop="picker")
+        # The call server ships with the chat: one flag hides both.
+        if chat_enabled:
+            html = pages.keep_section(html, keep="assistants")
+        else:
+            html = pages.drop_section(html, "assistants")
         # Body depends on the cookie; never cache the picker for an unacknowledged visitor.
         return HTMLResponse(html, headers={"Cache-Control": "no-store", "Vary": "Cookie"})
 
@@ -109,9 +114,11 @@ def create_landing_router(chat_enabled: bool) -> APIRouter:
             return redirect
         return HTMLResponse(pages.render("modelo.html", **MODEL_PAGES["default"]))
 
-    @router.get("/app/call")
-    def call_page() -> RedirectResponse:
-        # Local only; in production Caddy routes /app/call to the call server.
-        return RedirectResponse(f"{settings.call_public_url}/app/call", status_code=307)
+    if chat_enabled:
+
+        @router.get("/app/call")
+        def call_page() -> RedirectResponse:
+            # Local only; where the call is deployed, Caddy routes /app/call to its server.
+            return RedirectResponse(f"{settings.call_public_url}/app/call", status_code=307)
 
     return router

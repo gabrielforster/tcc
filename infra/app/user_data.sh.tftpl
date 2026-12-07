@@ -65,6 +65,15 @@ mountpoint -q /srv/tcc/data || mount /srv/tcc/data
 
 mkdir -p /srv/tcc/data/postgres /srv/tcc/data/lgtm /srv/tcc/data/caddy
 
+# A t3.small has 2 GiB: swap absorbs the API's model load and Grafana's start without the OOM killer.
+if [ ! -f /swapfile ]; then
+  fallocate -l 2G /swapfile
+  chmod 600 /swapfile
+  mkswap /swapfile
+fi
+swapon --show=NAME --noheadings | grep -qx /swapfile || swapon /swapfile
+grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+
 # With nofail, Docker could otherwise start Postgres on the bare mount point.
 mkdir -p /etc/systemd/system/docker.service.d
 cat > /etc/systemd/system/docker.service.d/10-tcc-data.conf <<'UNIT'
