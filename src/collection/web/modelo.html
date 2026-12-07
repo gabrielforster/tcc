@@ -494,6 +494,233 @@ body[data-task="default"] .dbar i.down {
   color: var(--ink-soft);
 }
 
+/* Telling the visitor the form is the control panel, before they touch it. */
+.controls-note {
+  margin: 0 0 18px;
+  padding: 10px 12px;
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius);
+  font-size: 0.88rem;
+  color: var(--ink);
+  line-height: 1.45;
+}
+.controls-note b {
+  color: var(--accent);
+}
+.only-narrow {
+  display: none;
+}
+
+/* A number field with a slider under it: both edit the same value. */
+input[type="range"] {
+  display: block;
+  width: 100%;
+  min-height: 28px;
+  margin: 2px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+/* The field the visitor just changed, and the result answering it. */
+@keyframes touched {
+  from {
+    box-shadow: 0 0 0 3px var(--accent);
+  }
+  to {
+    box-shadow: 0 0 0 3px transparent;
+  }
+}
+.touched {
+  animation: touched 1.2s ease-out;
+}
+@keyframes answered {
+  from {
+    background: var(--info-bg);
+    color: var(--accent);
+  }
+}
+.answered {
+  animation: answered 0.9s ease-out;
+}
+
+.delta {
+  display: inline-block;
+  font-size: 0.85rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  padding: 1px 8px;
+  border-radius: 4px;
+  background: var(--info-bg);
+  color: var(--ink-soft);
+}
+.delta:empty {
+  display: none;
+}
+.delta.good {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.delta.bad {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+.because {
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+  margin: 6px 0 0;
+  min-height: 1.4em;
+}
+.result .big-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.busy-dot {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  visibility: hidden;
+}
+.busy .busy-dot {
+  visibility: visible;
+}
+.busy .big,
+.busy .live-p {
+  opacity: 0.55;
+  transition: opacity 0.15s;
+}
+
+/* The result, pinned to the bottom of the screen while the visitor edits the form. */
+.live {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  padding: 0 12px calc(10px + env(safe-area-inset-bottom));
+  pointer-events: none;
+  transform: translateY(0);
+  transition:
+    transform 0.2s ease-out,
+    opacity 0.2s;
+}
+.live.away {
+  transform: translateY(110%);
+  opacity: 0;
+}
+.live-in {
+  pointer-events: auto;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 8px 12px 6px;
+  background: var(--paper-raised);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  box-shadow: 0 -6px 24px rgb(0 0 0 / 55%);
+}
+.live-top {
+  display: flex;
+  align-items: center;
+  gap: 6px 10px;
+}
+.live-k {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.live-k::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.live-p {
+  font-size: 1.6rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.live .verdict {
+  margin: 0 0 0 auto;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+.live-bottom {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.live-go {
+  margin-left: auto;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+.live .because {
+  flex: 1;
+  min-width: 0;
+  margin: 2px 0 0;
+  font-size: 0.8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mini {
+  position: relative;
+  height: 14px;
+  margin-top: 6px;
+}
+.mini .track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 4px;
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--danger-bg), var(--ok-bg));
+  border: 1px solid var(--rule);
+}
+body[data-task="default"] .mini .track {
+  background: linear-gradient(90deg, var(--ok-bg), var(--danger-bg));
+}
+.mini .mark {
+  position: absolute;
+  top: 0;
+  height: 14px;
+}
+.mini .mark.t {
+  border-left: 2px dashed var(--ink-soft);
+  margin-left: -1px;
+}
+.mini .mark.p {
+  width: 4px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--ink);
+  transition: left 0.3s ease-out;
+}
+.gauge .mark.p,
+.gauge .lab.p {
+  transition: left 0.3s ease-out;
+}
+.edit-link {
+  display: none;
+  font-size: 0.9rem;
+  margin: 10px 0 0;
+}
+
 @media (max-width: 900px) {
   .layout {
     grid-template-columns: 1fr;
@@ -502,6 +729,38 @@ body[data-task="default"] .dbar i.down {
     position: static;
     max-height: none;
     overflow: visible;
+  }
+  .only-wide {
+    display: none;
+  }
+  .only-narrow {
+    display: inline;
+  }
+  .edit-link {
+    display: block;
+  }
+  /* Below 16px iOS zooms into the field on focus and the page jumps sideways. */
+  input,
+  select {
+    font-size: 16px;
+  }
+  .past input[type="number"] {
+    min-height: 40px;
+  }
+  .icon {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  input[type="checkbox"] {
+    width: 22px;
+    height: 22px;
+  }
+  /* Room for the pinned result, so it never covers the last field or the one in focus. */
+  .page.wide {
+    padding-bottom: 130px;
+  }
+  html {
+    scroll-padding-bottom: 130px;
   }
   .flow {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -512,6 +771,15 @@ body[data-task="default"] .dbar i.down {
   }
   .enc {
     grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 380px) {
+  /* Keep the dot, drop the word, so the number and the verdict fit one row. */
+  .live-k {
+    font-size: 0;
+  }
+  .live-p {
+    font-size: 1.4rem;
   }
 }
 @media (max-width: 560px) {
@@ -535,6 +803,29 @@ body[data-task="default"] .dbar i.down {
   }
   .zrow {
     grid-template-columns: 8em 1fr 3em;
+  }
+  .form.panel {
+    padding: 16px 12px;
+  }
+  .big {
+    font-size: 2.2rem;
+  }
+}
+@media (min-width: 901px) {
+  /* Side by side the result is in view beside the form; pin it only once it scrolls away. */
+  .page.wide {
+    padding-bottom: 120px;
+  }
+  /* Under the result column, so it never covers the sticky form: the page gutter (16px),
+     the form column (380px) and the gap (32px) sit to its left. */
+  .live {
+    left: calc(max(0px, (100vw - 1180px) / 2) + 428px);
+    right: calc(max(0px, (100vw - 1180px) / 2) + 16px);
+    padding-left: 0;
+    padding-right: 0;
+  }
+  .live-in {
+    max-width: none;
   }
 }
 </style>
@@ -565,6 +856,11 @@ body[data-task="default"] .dbar i.down {
   <div class="layout">
     <form class="form panel" id="form" novalidate aria-labelledby="e-entrada">
       <h2 id="e-entrada" style="margin-top:0">Entrada</h2>
+      <p class="controls-note" id="controls-note">
+        <span><b>Você controla o modelo.</b> Mude qualquer campo ou arraste um controle: o
+        resultado <span class="only-wide">ao lado</span><span class="only-narrow">na barra fixa
+        embaixo da tela</span> se recalcula na hora e mostra quanto a sua mudança moveu a chance.</span>
+      </p>
       <div class="presets" role="group" aria-label="Exemplos prontos">
         <button class="button secondary" type="button" data-preset="bom">Bom pagador</button>
         <button class="button secondary" type="button" data-preset="medio">Atrasa às vezes</button>
@@ -574,7 +870,8 @@ body[data-task="default"] .dbar i.down {
       <fieldset>
         <legend>Fatura</legend>
         <div class="grid2">
-          <label>Valor (R$)<input name="amount" type="number" min="1" step="0.01" required></label>
+          <label>Valor (R$)<input name="amount" type="number" min="1" step="0.01" required>
+            <input type="range" data-for="amount" min="100" max="30000" step="100" aria-label="Valor (R$), controle deslizante"></label>
           <label>Forma de pagamento
             <select name="payment_method">
               <option value="boleto">Boleto</option><option value="pix">Pix</option>
@@ -588,7 +885,8 @@ body[data-task="default"] .dbar i.down {
       <fieldset>
         <legend>Cliente</legend>
         <div class="grid2">
-          <label>Limite de crédito (R$)<input name="credit_limit" type="number" min="1" step="100" required></label>
+          <label>Limite de crédito (R$)<input name="credit_limit" type="number" min="1" step="100" required>
+            <input type="range" data-for="credit_limit" min="1000" max="100000" step="1000" aria-label="Limite de crédito (R$), controle deslizante"></label>
           <label>Cliente desde<input name="customer_since" type="month" required></label>
           <label>Segmento
             <select name="segment"><option value="retail">Varejo</option><option value="wholesale">Atacado</option><option value="services">Serviços</option></select></label>
@@ -615,13 +913,18 @@ body[data-task="default"] .dbar i.down {
       <fieldset>
         <legend>Contatos e acordos anteriores</legend>
         <div class="grid2">
-          <label>Contatos de cobrança<input name="contacts" type="number" min="0" max="200" step="1"></label>
-          <label>Respondidos<input name="replies" type="number" min="0" max="200" step="1"></label>
-          <label>Acordos de parcelamento<input name="agreements" type="number" min="0" max="20" step="1"></label>
-          <label>Acordos quebrados<input name="broken_agreements" type="number" min="0" max="20" step="1"></label>
+          <label>Contatos de cobrança<input name="contacts" type="number" min="0" max="200" step="1">
+            <input type="range" data-for="contacts" min="0" max="30" step="1" aria-label="Contatos de cobrança, controle deslizante"></label>
+          <label>Respondidos<input name="replies" type="number" min="0" max="200" step="1">
+            <input type="range" data-for="replies" min="0" max="30" step="1" aria-label="Respondidos, controle deslizante"></label>
+          <label>Acordos de parcelamento<input name="agreements" type="number" min="0" max="20" step="1">
+            <input type="range" data-for="agreements" min="0" max="10" step="1" aria-label="Acordos de parcelamento, controle deslizante"></label>
+          <label>Acordos quebrados<input name="broken_agreements" type="number" min="0" max="20" step="1">
+            <input type="range" data-for="broken_agreements" min="0" max="10" step="1" aria-label="Acordos quebrados, controle deslizante"></label>
         </div>
       </fieldset>
       <p class="hint">Atualiza sozinho a cada mudança. Nada é guardado.</p>
+      <p class="edit-link"><a href="#e-resultado">↓ Ver o resultado em detalhe</a></p>
     </form>
 
     <div>
@@ -634,9 +937,14 @@ body[data-task="default"] .dbar i.down {
           <h2 id="h-resultado">Resultado <span class="tag-n">etapas 4 a 6</span></h2>
           <div class="result">
             <div>
-              <div class="big" id="r-prob">—</div>
+              <div class="big-row">
+                <div class="big" id="r-prob">—</div>
+                <span class="delta" id="r-delta"></span>
+                <span class="spinner busy-dot" aria-hidden="true"></span>
+              </div>
               <div class="muted" style="font-size:0.9rem">{{outcome}}</div>
               <span class="verdict" id="r-decisao"></span>
+              <p class="because" id="r-because"></p>
             </div>
             <div>
               <div class="gauge" id="gauge" aria-hidden="true">
@@ -649,6 +957,7 @@ body[data-task="default"] .dbar i.down {
           </div>
           <p class="queue-line" id="r-fila"></p>
           <p class="explain" id="r-explica"></p>
+          <p class="edit-link"><a href="#e-entrada">↑ Ajustar os parâmetros</a></p>
         </section>
 
         <section class="stage" id="e-porque" aria-labelledby="h-porque">
@@ -695,6 +1004,28 @@ body[data-task="default"] .dbar i.down {
     </div>
   </div>
 
+  <aside class="live away" id="live" aria-label="Resultado ao vivo">
+    <div class="live-in">
+      <div class="live-top">
+        <span class="live-k">Ao vivo</span>
+        <span class="live-p" id="l-prob">—</span>
+        <span class="delta" id="l-delta"></span>
+        <span class="spinner busy-dot" aria-hidden="true"></span>
+        <span class="verdict" id="l-decisao"></span>
+      </div>
+      <div class="mini" aria-hidden="true">
+        <div class="track"></div>
+        <div class="mark t" id="l-lim"></div>
+        <div class="mark p" id="l-mark"></div>
+      </div>
+      <div class="live-bottom">
+        <p class="because" id="l-because">{{outcome}}</p>
+        <a class="live-go" href="#e-resultado">Detalhes</a>
+      </div>
+    </div>
+  </aside>
+  <p class="visually-hidden" id="l-sr" role="status" aria-live="polite"></p>
+
   <hr class="rule">
   <p class="pagenav">Veja o modelo em ação: <a href="/app/fila">Fila de contato</a>, ordenada pelo modelo de pagamento.</p>
 </main>
@@ -715,6 +1046,7 @@ const COPY = {
       `entre ${t}: quem tem mais chance de pagar vem primeiro.`,
     push: "para pagar (verde) ou para não pagar (vermelho)",
     missing: "Esta página aparece assim que um modelo de propensão for publicado (collection train).",
+    outcome: "Chance de pagar",
   },
   default: {
     yes: "Alto risco",
@@ -727,11 +1059,13 @@ const COPY = {
     push: "para a inadimplência (vermelho) ou para o pagamento (verde)",
     missing:
       "Esta página aparece assim que um modelo de inadimplência for publicado (collection train).",
+    outcome: "Chance de inadimplência",
   },
 }[TASK] || null;
 const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const pct = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 1 });
 const num = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
+const pp1 = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 const CATEGORY = {
   retail: "Varejo",
@@ -867,6 +1201,7 @@ function pastRow(amount, days, defaulted) {
   });
   rm.setAttribute("aria-label", "Remover fatura anterior");
   rm.onclick = () => {
+    noteChange(`remover a fatura anterior ${idx.textContent}`);
     tr.remove();
     renumber();
     schedule();
@@ -909,7 +1244,10 @@ function applyPreset(name) {
   $("passadas").replaceChildren();
   for (const [amount, days, defaulted] of p.past) pastRow(amount, days, defaulted);
   for (const k of ["contacts", "replies", "agreements", "broken_agreements"]) form[k].value = p[k];
+  syncRanges();
 
+  const button = document.querySelector(`[data-preset="${name}"]`);
+  noteChange(`escolher o exemplo “${button.textContent}”`, true);
   schedule(0);
 }
 
@@ -976,6 +1314,108 @@ function place(id, fraction) {
   $(id).style.left = Math.max(0, Math.min(1, fraction)) * 100 + "%";
 }
 
+// What the visitor changed since the last result, so the result can answer it.
+const changed = [];
+let prev = null;
+
+function noteChange(what, reset) {
+  if (reset) changed.length = 0;
+  const i = changed.indexOf(what);
+  if (i >= 0) changed.splice(i, 1);
+  changed.push(what);
+}
+
+const PAST_FIELD = { "p-amount": "valor", "p-days": "dias de atraso", "p-default": "não pagou" };
+
+function describe(el) {
+  const row = el.closest("#passadas tr");
+  if (row) return `fatura anterior ${row.firstChild.textContent}: ${PAST_FIELD[el.className]}`;
+  const label = el.closest("label");
+  if (!label) return el.name || "um campo";
+  const text = [...label.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
+  return text ? text.textContent.trim() : el.name;
+}
+
+function flash(el, cls) {
+  el.classList.remove(cls);
+  void el.offsetWidth; // restart the animation
+  el.classList.add(cls);
+}
+
+function syncRanges() {
+  for (const r of form.querySelectorAll("input[type=range][data-for]")) {
+    r.value = form[r.dataset.for].value || 0;
+  }
+}
+
+function setBusy(on) {
+  for (const el of [$("resultado"), $("live")]) el.classList.toggle("busy", on);
+}
+
+// The pinned result shows whenever the full one is off screen: under the form on a phone,
+// or scrolled past on a wide screen.
+let resultInView = false;
+let dockWanted = true;
+
+function updateDock() {
+  $("live").classList.toggle("away", !dockWanted || resultInView);
+}
+
+new IntersectionObserver(
+  (entries) => {
+    resultInView = entries.some((e) => e.isIntersecting && !$("resultado").hidden);
+    updateDock();
+  },
+  { threshold: 0.6 },
+).observe(document.querySelector("#e-resultado .result"));
+
+function renderDelta(data) {
+  const verdict = data.decision ? COPY.verdictYes : COPY.verdictNo;
+  let chip = "";
+  let tone = "";
+  let because = "Mude qualquer campo e veja a chance mudar aqui.";
+
+  if (prev && changed.length) {
+    const pp = (data.probability - prev.probability) * 100;
+    if (Math.abs(pp) < 0.05) {
+      chip = "= sem mudança";
+    } else {
+      const up = pp > 0;
+      chip = `${up ? "▲" : "▼"} ${pp1.format(Math.abs(pp))} p.p.`;
+      // Up is good news for propensity and bad news for default.
+      tone = up === (TASK !== "default") ? "good" : "bad";
+    }
+    const last = changed[changed.length - 1];
+    const more = changed.length > 1 ? ` (e mais ${changed.length - 1})` : "";
+    const crossed = prev.decision !== data.decision ? " · cruzou o limiar" : "";
+    because = `Depois de ${last}${more}${crossed}`;
+  }
+
+  for (const id of ["r-delta", "l-delta"]) {
+    $(id).textContent = chip;
+    $(id).className = "delta " + tone;
+  }
+  $("r-because").textContent = prev && changed.length ? because : "";
+  $("l-because").textContent = because;
+
+  $("l-prob").textContent = pct.format(data.probability);
+  $("l-decisao").className = "verdict " + verdict[0];
+  $("l-decisao").textContent = data.decision ? COPY.yes : COPY.no;
+  place("l-mark", data.probability);
+  place("l-lim", data.threshold);
+  if (prev) {
+    flash($("r-prob"), "answered");
+    flash($("l-prob"), "answered");
+  }
+
+  $("l-sr").textContent =
+    `${COPY.outcome}: ${pct.format(data.probability)}, ${verdict[1]}` +
+    (chip && prev ? `. ${chip.replace("p.p.", "pontos")}` : "");
+
+  prev = { probability: data.probability, decision: data.decision };
+  changed.length = 0;
+}
+
 function render(data, request) {
   const nFields = 15 + request.history.invoices.length * 3;
   const comparison = data.decision ? "≥" : "<";
@@ -1021,6 +1461,7 @@ function render(data, request) {
   renderContrib(data);
   renderFeatures(data);
   renderEncoded(data);
+  renderDelta(data);
 
   $("estado").replaceChildren();
   $("resultado").hidden = false;
@@ -1211,11 +1652,13 @@ async function run() {
   const required = ["amount", "issue_date", "due_date", "credit_limit", "customer_since"];
   if (required.some((name) => !form[name].value)) {
     show("", "Preencha valor, datas, limite de crédito e a data de cadastro.");
+    dockProblem("Preencha valor, datas, limite de crédito e a data de cadastro.");
     return;
   }
 
   const request = payload();
   const mine = ++seq;
+  setBusy(true);
   let response;
   try {
     response = await fetch("/preview", {
@@ -1225,25 +1668,32 @@ async function run() {
     });
   } catch {
     if (mine === seq) {
+      setBusy(false);
+      dockProblem("Sem conexão com o servidor.");
       show("warn", "Verifique a conexão e tente de novo.", "Sem conexão com o servidor.");
     }
     return;
   }
 
   if (mine !== seq) return;
+  setBusy(false);
   if (response.ok) {
     render(await response.json(), request);
     return;
   }
 
   $("resultado").hidden = true;
+  resultInView = false;
   if (response.status === 404) {
+    dockWanted = false;
+    updateDock();
     show(
       "",
       COPY.missing,
       "Nenhum modelo treinado ainda.",
     );
   } else if (response.status === 422) {
+    dockProblem("Algum valor não foi aceito: confira os campos.");
     show(
       "warn",
       "Confira os campos: o vencimento não pode ser antes da emissão, e respondidos e acordos " +
@@ -1251,18 +1701,46 @@ async function run() {
       "Algum valor não foi aceito.",
     );
   } else if (response.status === 503) {
+    dockProblem("O modelo está indisponível no momento.");
     show(
       "warn",
       "O servidor não conseguiu carregar o modelo agora; costuma voltar em instantes.",
       "O modelo está indisponível no momento.",
     );
   } else {
+    dockProblem("Não foi possível calcular.");
     show("warn", "Tente de novo em instantes.", "Não foi possível calcular.");
   }
 }
 
-form.addEventListener("input", () => schedule());
-form.addEventListener("change", () => schedule());
+// When the form cannot be scored the pinned result says so, since on a phone the full
+// message sits below the form.
+function dockProblem(text) {
+  $("l-prob").textContent = "—";
+  $("l-delta").textContent = "";
+  $("l-decisao").className = "verdict no";
+  $("l-decisao").textContent = "sem resultado";
+  $("l-because").textContent = text;
+  $("l-sr").textContent = text;
+  updateDock();
+}
+
+function onEdit(event) {
+  let el = event.target;
+  if (!el.matches("input, select")) return;
+  if (el.dataset.for) {
+    form[el.dataset.for].value = el.value;
+    el = form[el.dataset.for];
+  } else if (el.name) {
+    const twin = form.querySelector(`input[type=range][data-for="${el.name}"]`);
+    if (twin) twin.value = el.value || 0;
+  }
+  noteChange(`mudar ${describe(el)}`);
+  flash(el, "touched");
+  schedule();
+}
+form.addEventListener("input", onEdit);
+// Checkboxes and selects fire `input` too; `change` would count the same edit twice.
 for (const b of document.querySelectorAll("[data-preset]")) {
   b.onclick = () => applyPreset(b.dataset.preset);
 }
@@ -1272,6 +1750,7 @@ $("add-past").onclick = () => {
     ? Number(rows[rows.length - 1].querySelector(".p-amount").value)
     : Number(form.amount.value || 1000);
   pastRow(last || 1000, 0, false);
+  noteChange("adicionar uma fatura anterior");
   schedule();
 };
 
