@@ -1,45 +1,26 @@
 :root {
-  --paper: #fbfbf9;
-  --paper-raised: #ffffff;
-  --ink: #1c1c1a;
-  --ink-soft: #62625d;
-  --teal: #1f6f57;
-  --teal-strong: #17513f;
-  --rule: #e3e2dc;
-  --banner-bg: #fbf1cf;
-  --banner-ink: #4a3a0a;
-  --danger: #a3271d;
-  --danger-bg: #fbeeec;
-  --info-bg: #f1f1ed;
-  --ok: #1c6b3a;
-  --ok-bg: #eaf4ed;
-  --focus: #1b66d6;
-  --radius: 6px;
+  --paper: #0b0d0c;
+  --paper-raised: #111513;
+  --ink: #e6ece8;
+  --ink-soft: #8f9994;
+  --accent: #a6e35b;
+  --accent-strong: #c4f08c;
+  --accent-ink: #0b0d0c;
+  --rule: #262c29;
+  --banner-bg: #a6e35b;
+  --banner-ink: #0b0d0c;
+  --danger: #ff8f80;
+  --danger-bg: #2a1613;
+  --danger-ink: #1c0806;
+  --info-bg: #171c1a;
+  --ok: #7ee0a1;
+  --ok-bg: #12241a;
+  --focus: #7fb0ff;
+  --radius: 4px;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
     sans-serif;
-  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  color-scheme: light;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #151514;
-    --paper-raised: #1c1c1b;
-    --ink: #ececea;
-    --ink-soft: #a3a39d;
-    --teal: #6cc4a6;
-    --teal-strong: #93d8c0;
-    --rule: #2e2e2b;
-    --banner-bg: #3a3214;
-    --banner-ink: #f3e3a8;
-    --danger: #ff9f94;
-    --danger-bg: #351c19;
-    --info-bg: #222220;
-    --ok: #8fdcaa;
-    --ok-bg: #18291e;
-    --focus: #7fb0ff;
-    color-scheme: dark;
-  }
+  --mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace;
+  color-scheme: dark;
 }
 
 *,
@@ -62,11 +43,11 @@ body {
 }
 
 a {
-  color: var(--teal);
+  color: var(--accent);
   text-underline-offset: 3px;
 }
 a:hover {
-  color: var(--teal-strong);
+  color: var(--accent-strong);
 }
 
 :focus-visible {
@@ -110,6 +91,7 @@ a:hover {
   border-bottom: 1px solid var(--rule);
 }
 .brand {
+  font-family: var(--mono);
   color: var(--ink);
   text-decoration: none;
   font-weight: 600;
@@ -134,9 +116,10 @@ a:hover {
 h1,
 h2,
 h3 {
+  font-family: var(--mono);
   line-height: 1.25;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 h1 {
   font-size: clamp(1.75rem, 4vw, 2.25rem);
@@ -189,7 +172,7 @@ h3 {
   border-radius: var(--radius);
   border: 1px solid transparent;
   font: inherit;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
   text-decoration: none;
   transition:
@@ -201,12 +184,12 @@ h3 {
   cursor: not-allowed;
 }
 .button.primary {
-  background: var(--teal);
-  color: #fff;
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 .button.primary:hover:not([disabled]) {
-  background: var(--teal-strong);
-  color: #fff;
+  background: var(--accent-strong);
+  color: var(--accent-ink);
 }
 .button.secondary {
   background: var(--paper-raised);
@@ -219,16 +202,7 @@ h3 {
 }
 .button.danger {
   background: var(--danger);
-  color: #fff;
-}
-@media (prefers-color-scheme: dark) {
-  .button.primary,
-  .button.primary:hover:not([disabled]) {
-    color: #0d1f19;
-  }
-  .button.danger {
-    color: #2a0906;
-  }
+  color: var(--danger-ink);
 }
 
 .notice {
@@ -291,5 +265,25 @@ h3 {
   * {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+@media (max-width: 520px) {
+  .banner {
+    font-size: 0.75rem;
+    padding: 5px 12px;
+  }
+  .masthead {
+    padding: 12px 16px;
+  }
+  /* The footer carries the same line; on a phone the brand alone keeps the header to one row. */
+  .brand-tag {
+    display: none;
+  }
+  h1 {
+    font-size: 1.5rem;
+  }
+  .lead {
+    font-size: 1rem;
   }
 }
