@@ -118,7 +118,8 @@ data "aws_iam_policy_document" "ci_apply" {
     condition {
       test     = "StringEquals"
       variable = "ec2:CreateAction"
-      values   = local.ec2_create_actions
+      # The key holds the bare API name ("CreateVpc"), not the IAM action ("ec2:CreateVpc").
+      values = [for action in local.ec2_create_actions : trimprefix(action, "ec2:")]
     }
   }
 
