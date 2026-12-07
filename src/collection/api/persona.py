@@ -156,7 +156,7 @@ def notice_html(persona: Persona, channel_word: str) -> str:
     )
 
 
-def details(bundle: dict, persona: Persona) -> dict:
+def details(bundle: dict, persona: Persona, assistants: bool = True) -> dict:
     """The queue item as the details panel shows it: facts, score, explanation, contact."""
     from collection.api.preview import book_ranking, explain_row
     from collection.api.queue import demo_book
@@ -194,10 +194,15 @@ def details(bundle: dict, persona: Persona) -> dict:
                 "sendable": contact.sendable,
                 "reason": contact.reason,
             },
-            "links": {
-                "chat": f"/app/chat/cliente/{persona.invoice_id}",
-                "call": f"/app/call?cliente={persona.invoice_id}",
-            },
+            # Empty when the chat and the call are not deployed.
+            "links": (
+                {
+                    "chat": f"/app/chat/cliente/{persona.invoice_id}",
+                    "call": f"/app/call?cliente={persona.invoice_id}",
+                }
+                if assistants
+                else {}
+            ),
         }
     )
     return result
@@ -214,7 +219,7 @@ def create_persona_router(registry: "ModelRegistry", chat: "ChatService | None")
         if persona is None:
             raise HTTPException(status_code=404, detail="No such open receivable in today's queue.")
         try:
-            return details(bundle, persona)
+            return details(bundle, persona, assistants=chat is not None)
         except InvalidBatch as error:
             raise HTTPException(status_code=500, detail=str(error)) from error
 

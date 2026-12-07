@@ -40,9 +40,14 @@ def render(name: str, **values: str) -> str:
     return html
 
 
-def keep_section(html: str, keep: str, drop: str) -> str:
-    html = re.sub(rf"<!-- {drop} -->.*?<!-- /{drop} -->", "", html, flags=re.DOTALL)
+def keep_section(html: str, keep: str, drop: str | None = None) -> str:
+    if drop:
+        html = re.sub(rf"<!-- {drop} -->.*?<!-- /{drop} -->", "", html, flags=re.DOTALL)
     return html.replace(f"<!-- {keep} -->", "").replace(f"<!-- /{keep} -->", "")
+
+
+def drop_section(html: str, name: str) -> str:
+    return re.sub(rf"\s*<!-- {name} -->.*?<!-- /{name} -->", "", html, flags=re.DOTALL)
 
 
 def acknowledged(request: Request) -> bool:

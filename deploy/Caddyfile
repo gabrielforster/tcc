@@ -1,42 +1,9 @@
-{
-	# layer4 must see the raw ClientHello before `tls`: TURN_DOMAIN SNI is terminated here and
-	# proxied to LiveKit's `external_tls` TURN listener; everything else falls through to HTTPS.
-	servers :443 {
-		listener_wrappers {
-			layer4 {
-				@turn tls sni {$TURN_DOMAIN}
-				route @turn {
-					tls
-					proxy livekit:5349
-				}
-			}
-			tls
-		}
-	}
-}
-
 {$APP_DOMAIN} {
 	encode zstd gzip
-
-	@call path /app/call* /call/*
-	handle @call {
-		reverse_proxy call:8100
-	}
-	handle {
-		reverse_proxy api:8000
-	}
-}
-
-{$RTC_DOMAIN} {
-	reverse_proxy livekit:7880
+	reverse_proxy api:8000
 }
 
 # Anonymous access and sign-up are off in compose.prod.yml; Grafana guards itself.
 {$GRAFANA_DOMAIN} {
 	reverse_proxy lgtm:3000
-}
-
-# Only so Caddy obtains the certificate the layer4 route presents.
-{$TURN_DOMAIN} {
-	respond 404
 }

@@ -26,7 +26,7 @@ import json, re, sys
 prefix = sys.argv[1]
 # The Terraform placeholder: optional keys are skipped, required ones stop the deploy.
 PLACEHOLDER = "placeholder-set-me-with-aws-ssm-put-parameter"
-OPTIONAL = {"ANTHROPIC_API_KEY", "LLM_API_KEY"}
+OPTIONAL: set[str] = set()
 lines = []
 for item in sorted(json.load(sys.stdin), key=lambda p: p["Name"]):
     full, value = item["Name"], item["Value"]
@@ -58,8 +58,7 @@ compose() {
 log "rendering .env from SSM ${prefix}"
 render_env
 
-# Docker would create missing bind-mount sources as root; app is UID 10001, Caddy 10002.
-install -d -m 0750 -o 10001 -g 10001 "$data_dir/calls"
+# Docker would create missing bind-mount sources as root; Caddy is UID 10002.
 install -d -m 0700 -o 10002 -g 10002 "$data_dir/caddy"
 install -d -m 0700 "$data_dir/postgres"
 install -d -m 0700 "$data_dir/lgtm"

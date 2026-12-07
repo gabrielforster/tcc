@@ -18,11 +18,11 @@ output "data_volume_id" {
   value       = aws_ebs_volume.data.id
 }
 
-# DNS only: the Cloudflare proxy cannot carry WebRTC/TURN UDP or let Caddy answer ACME.
+# DNS only: behind the Cloudflare proxy Caddy could not answer the ACME challenge.
 output "dns_records" {
   description = "Cloudflare records to create (type A, DNS only)."
   value = {
-    for name in [var.app_domain, var.rtc_domain, var.turn_domain, var.grafana_domain] :
+    for name in [var.app_domain, var.grafana_domain] :
     name => { type = "A", value = aws_eip.app.public_ip, proxied = false }
   }
 }

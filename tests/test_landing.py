@@ -227,3 +227,27 @@ def test_the_queue_ranks_a_bundle_that_lists_the_ids_among_its_features(index):
         response = http.get("/queue")
     assert response.status_code == 200, response.text
     assert response.json()["entries"]
+
+
+@pytest.fixture
+def site_only(index, monkeypatch):
+    """The production shape: the landing page and the models, no chat and no call."""
+    monkeypatch.setattr(settings, "chat_enabled", False)
+    with _client(index, ModelRegistry(loader=lambda: {"propensity": _bundle()})) as http:
+        http.cookies.set(ACK_COOKIE, "1")
+        yield http
+
+
+def test_without_the_assistants_the_site_does_not_link_to_them(site_only):
+    page = site_only.get("/").text
+    assert 'href="/app/chat"' not in page and 'href="/app/call"' not in page
+    assert 'href="/app/modelo"' in page and 'href="/app/fila"' in page
+    site_only.cookies.clear()
+    assert "gravada e transcrita" not in site_only.get("/").text
+
+
+def test_without_the_assistants_their_pages_are_gone(site_only):
+    for path in ("/app/chat", "/app/call"):
+        assert site_only.get(path, follow_redirects=False).status_code == 404
+    for path in ("/app/modelo", "/app/modelo/inadimplencia", "/app/fila"):
+        assert site_only.get(path).status_code == 200

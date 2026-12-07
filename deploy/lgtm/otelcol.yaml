@@ -41,8 +41,6 @@ receivers:
     targets:
       - endpoint: ${env:API_HEALTH_URL}
         method: GET
-      - endpoint: ${env:CALL_HEALTH_URL}
-        method: GET
 
 processors:
   resource:

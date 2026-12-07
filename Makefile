@@ -1,9 +1,15 @@
-.PHONY: setup dev dev-logs dev-stop up down ollama seed extract ingest dictionary eda features train score explain serve demo rag answer outreach voice voices call call-bench contacts experiment concurrency sweep purge queue migrate pipeline test coverage lint fmt analyze cronograma article poster
+.PHONY: setup site dev dev-logs dev-stop up down ollama seed extract ingest dictionary eda features train score explain serve demo rag answer outreach voice voices call call-bench contacts experiment concurrency sweep purge queue migrate pipeline test coverage lint fmt analyze cronograma article poster
 
 setup:            ## install dependencies (uv creates .venv with Python 3.12)
 	uv sync --all-extras
 
-dev:              ## the whole demo in Docker on :8000
+site:             ## what production serves, from this checkout: landing and model pages on :8000
+	docker compose up -d --wait postgres minio
+	uv run collection db upgrade
+	uv run collection tenant seed
+	CHAT_ENABLED=false uv run collection serve --reload
+
+dev:              ## the whole demo in Docker on :8000, chat and voice call included
 	docker compose up -d --wait postgres minio livekit
 	APP_VERSION=$$(git rev-parse --short HEAD 2>/dev/null || echo dev) docker compose --profile app build migrate
 	docker compose --profile app run --rm migrate

@@ -40,8 +40,9 @@ class Settings(BaseSettings):
     anonymization_salt: str = "change-this-salt"
     erp_database_url: str = ""
 
-    # The widget is cross-origin by design; narrow this once customers are identified.
+    # Off: no chat routes, and the landing page and queue stop linking to the chat and the call.
     chat_enabled: bool = True
+    # The widget is cross-origin by design; narrow this once customers are identified.
     chat_allowed_origins: str = "*"
     # Demo only: fabricates contacts for fixture customers. Env, because serve imports by string.
     chat_seed_demo: bool = False

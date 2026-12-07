@@ -1,4 +1,5 @@
-# No port 22: shells and deploys go through SSM.
+# No port 22: shells and deploys go through SSM. The description is ForceNew, so it still
+# names the LiveKit and TURN ports this group no longer opens.
 resource "aws_security_group" "app" {
   name        = "tcc-prod"
   description = "tcc prod: web, LiveKit WebRTC and TURN. No SSH."
@@ -18,7 +19,7 @@ locals {
       to_port     = 80
     }
     https = {
-      description = "HTTPS: app, Grafana, LiveKit signaling; TURN/TLS by SNI (Caddy + layer4)"
+      description = "HTTPS: app and Grafana (Caddy)"
       protocol    = "tcp"
       from_port   = 443
       to_port     = 443
@@ -28,24 +29,6 @@ locals {
       protocol    = "udp"
       from_port   = 443
       to_port     = 443
-    }
-    livekit_tcp = {
-      description = "LiveKit WebRTC over TCP (ICE/TCP), for networks that block UDP"
-      protocol    = "tcp"
-      from_port   = 7881
-      to_port     = 7881
-    }
-    livekit_udp = {
-      description = "LiveKit WebRTC media (single-port UDP mux)"
-      protocol    = "udp"
-      from_port   = 7882
-      to_port     = 7882
-    }
-    turn_udp = {
-      description = "TURN over UDP (LiveKit embedded TURN)"
-      protocol    = "udp"
-      from_port   = 3478
-      to_port     = 3478
     }
   }
 }
@@ -65,7 +48,7 @@ resource "aws_vpc_security_group_ingress_rule" "public" {
   }
 }
 
-# WebRTC relays media to arbitrary peers, so egress cannot be narrowed.
+# Egress reaches GHCR, Docker Hub, apt, S3 and SSM, none of them on fixed addresses.
 #trivy:ignore:AVD-AWS-0104
 resource "aws_vpc_security_group_egress_rule" "all" {
   security_group_id = aws_security_group.app.id
