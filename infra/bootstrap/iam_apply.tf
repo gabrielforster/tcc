@@ -22,6 +22,8 @@ locals {
     "ec2:RunInstances",
   ]
 
+  # Checked against an existing resource's tag. Creating a subnet, route table or security
+  # group is also authorized on the parent VPC, which carries no request tag.
   ec2_tagged_actions = [
     "ec2:AssociateAddress",
     "ec2:AssociateRouteTable",
@@ -30,6 +32,9 @@ locals {
     "ec2:AuthorizeSecurityGroupEgress",
     "ec2:AuthorizeSecurityGroupIngress",
     "ec2:CreateRoute",
+    "ec2:CreateRouteTable",
+    "ec2:CreateSecurityGroup",
+    "ec2:CreateSubnet",
     "ec2:DeleteInternetGateway",
     "ec2:DeleteRoute",
     "ec2:DeleteRouteTable",
