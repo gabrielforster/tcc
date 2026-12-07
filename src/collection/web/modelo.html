@@ -373,7 +373,7 @@ body[data-task="default"] .dbar i.down {
   color: var(--ink);
 }
 .switch a[aria-current="page"] {
-  background: var(--teal);
+  background: var(--accent);
   color: var(--paper);
   font-weight: 600;
 }
@@ -461,7 +461,7 @@ body[data-task="default"] .dbar i.down {
   top: 1px;
   height: 8px;
   border-radius: 2px;
-  background: var(--teal);
+  background: var(--accent);
 }
 .onehot {
   font-size: 0.85rem;
@@ -482,14 +482,9 @@ body[data-task="default"] .dbar i.down {
   color: var(--ink-soft);
 }
 .chip.on {
-  border-color: var(--teal);
-  background: var(--teal);
-  color: #fff;
-}
-@media (prefers-color-scheme: dark) {
-  .chip.on {
-    color: #0d1f19;
-  }
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
 .state {
@@ -701,7 +696,7 @@ body[data-task="default"] .dbar i.down {
   </div>
 
   <hr class="rule">
-  <p class="pagenav">Outras demonstrações: <a href="/app/fila">Fila de contato</a> · <a href="/app/chat">Chat</a> · <a href="/app/call">Chamada de voz</a></p>
+  <p class="pagenav">Veja o modelo em ação: <a href="/app/fila">Fila de contato</a>, ordenada pelo modelo de pagamento.</p>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);

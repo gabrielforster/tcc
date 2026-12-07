@@ -65,11 +65,24 @@ def test_the_landing_page_shows_the_disclaimer_and_hides_the_demos(client):
 
 
 def test_the_disclaimer_states_what_a_visitor_must_know(client):
-    text = client.get("/").text
+    text = " ".join(client.get("/").text.split())
     assert "Católica de Santa Catarina" in text and "Portfólio" in text
-    assert "sintéticos" in text
-    assert f"até\n          {settings.transcript_retention_days} dias" in text
+    assert "sintético" in text and "Não digite dados seus" in text
+    assert f"até {settings.transcript_retention_days} dias" in text
     assert "gravada e transcrita" in text
+
+
+def test_the_landing_page_leads_with_the_two_models(client):
+    text = client.get("/").text
+    assert "Modelo 1 · Pagamento" in text and "Modelo 2 · Inadimplência" in text
+    assert '<section class="sheet"' in text and '<body class="has-sheet">' in text
+    assert 'href="/app/modelo"' not in text, "the models unlock only after the notice"
+
+
+def test_after_the_notice_the_models_are_links_and_the_sheet_is_gone(acknowledged):
+    text = acknowledged.get("/").text
+    assert 'href="/app/modelo"' in text and 'href="/app/modelo/inadimplencia"' in text
+    assert '<section class="sheet"' not in text and '<body class="has-sheet">' not in text
 
 
 def test_acknowledging_sets_a_cookie_and_shows_the_picker(client):
