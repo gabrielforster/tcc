@@ -505,6 +505,9 @@ jobs:
           provenance: false
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          # A cached apt layer keeps the Debian packages of the day it was built, and the
+          # scan fails on every security fix since. The runtime stage is cheap to redo.
+          no-cache-filters: runtime
 
       - name: Scan the image
         env:

@@ -60,7 +60,9 @@ download_model('small')" \
 FROM ${PYTHON_IMAGE} AS runtime
 
 # libgomp: OpenMP runtime for LightGBM and XGBoost, missing from the slim base.
+# upgrade: the base image's own packages (openssl, zstd) trail Debian's security fixes.
 RUN apt-get update \
+    && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends ffmpeg libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
