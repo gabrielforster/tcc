@@ -171,6 +171,8 @@ def test_the_page_is_gated_and_wired_to_the_endpoint(client):
     page = client.get("/app/modelo").text
     assert 'fetch("/preview"' in page
     assert "Nenhum modelo treinado ainda" in page
+    # The result stays on screen while the form is edited, on a phone as on a wide screen.
+    assert 'id="live"' in page and 'aria-label="Resultado ao vivo"' in page
     assert 'href="/app/modelo"' in client.get("/").text
 
 
