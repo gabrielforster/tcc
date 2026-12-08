@@ -157,6 +157,7 @@ def create_call_app(
         return channel.record(call_id)
 
     @app.get("/", include_in_schema=False)
+    @app.get("/app", include_in_schema=False)
     @app.get("/app/chat", include_in_schema=False)
     @app.get("/app/fila", include_in_schema=False)
     @app.get("/app/modelo", include_in_schema=False)

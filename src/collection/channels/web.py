@@ -80,6 +80,29 @@ class ChatReply:
     transcription_confidence: float = 0.0
     needs_confirmation: bool = False
     delivery_id: str | None = None
+    sources: list[dict[str, object]] = field(default_factory=list)
+
+
+SOURCE_CHARS = 700
+
+
+def cited_passages(passages: list[Retrieved], citations: list[str]) -> list[dict[str, object]]:
+    """The retrieved passages the answer cites, as the chat shows them under the reply."""
+    cited = set(citations)
+    sources: dict[str, dict[str, object]] = {}
+    for passage in passages:
+        if passage.document_id not in cited or passage.chunk.chunk_id in sources:
+            continue
+        text = passage.text.strip()
+        if len(text) > SOURCE_CHARS:
+            text = text[:SOURCE_CHARS].rsplit(" ", 1)[0] + " …"
+        sources[passage.chunk.chunk_id] = {
+            "document": passage.document_id,
+            "passage": passage.chunk.chunk_id,
+            "text": text,
+            "score": round(float(passage.score), 3),
+        }
+    return list(sources.values())
 
 
 class ChatChannel:
@@ -329,7 +352,11 @@ class ChatChannel:
                 reply.intent = event.payload.get("intent")
                 reply.confidence = float(event.payload.get("confidence", 0.0))
                 reply.citations = list(event.payload.get("citations", []))
+                reply.sources = cited_passages(
+                    list(event.payload.get("passages", [])), reply.citations
+                )
                 reply.latency_ms = float(event.payload.get("latency_ms", 0.0))
+                reply.responder = str(event.payload.get("responder", ""))
                 transcript = event.payload.get("transcript")
                 if transcript is not None:
                     reply.transcript = str(transcript)

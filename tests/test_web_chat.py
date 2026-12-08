@@ -215,6 +215,35 @@ def test_a_question_gets_a_grounded_answer(client):
     assert reply["intent"]
 
 
+def test_a_reply_carries_the_passages_it_cites(client):
+    body = open_session(client)
+    reply = say(client, body["session_id"], "quais sao os juros e a multa por atraso?").json()
+    sources = reply["sources"]
+    assert sources, "a grounded reply shows what grounded it"
+    assert {s["document"] for s in sources} <= set(reply["citations"])
+    assert all(s["text"].strip() and s["passage"].startswith(s["document"]) for s in sources)
+    assert len({s["passage"] for s in sources}) == len(sources)
+    assert reply["responder"] == "template"
+
+
+def test_an_escalated_reply_carries_no_sources(client):
+    body = open_session(client)
+    reply = say(client, body["session_id"], "esse valor ta errado, nao e isso que eu devo").json()
+    assert reply["sources"] == []
+
+
+def test_only_cited_passages_become_sources():
+    from collection.channels.web import SOURCE_CHARS, cited_passages
+    from collection.rag.chunking import Chunk
+    from collection.rag.index import Retrieved
+
+    long = Retrieved(Chunk("palavra " * 400, "faq.md", 0), 0.8)
+    other = Retrieved(Chunk("outro", "politica-de-cobranca.md", 0), 0.5)
+    [source] = cited_passages([long, long, other], ["faq.md"])
+    assert source["document"] == "faq.md" and source["passage"] == "faq.md#0"
+    assert len(source["text"]) <= SOURCE_CHARS + 2 and source["text"].endswith("…")
+
+
 def test_a_message_goes_through_the_orchestrator(client):
     body = open_session(client)
     reply = say(client, body["session_id"], "quanto eu to devendo?").json()
@@ -275,9 +304,9 @@ def test_the_widget_renders_replies_as_text_not_html():
     assert "attachShadow" in source
 
 
-def test_the_demo_page_embeds_the_widget(client):
+def test_the_widget_page_embeds_the_widget(client):
     client.cookies.set(ACK_COOKIE, "1")
-    page = client.get("/app/chat")
+    page = client.get("/app/chat/widget")
     assert page.status_code == 200
     assert "/chat/widget.js" in page.text
 
@@ -637,16 +666,16 @@ def test_the_server_seeds_its_own_channel_when_the_demo_flag_is_set(channel, mon
     assert transcript[-1]["role"] == "agent"
 
 
-def test_the_demo_page_identifies_itself_only_while_seeding(channel, monkeypatch):
+def test_the_widget_page_identifies_itself_only_while_seeding(channel, monkeypatch):
     app = create_app(registry=ModelRegistry(), chat=ChatService(channel=channel))
     with TestClient(app) as http:
         http.cookies.set(ACK_COOKIE, "1")
-        assert 'data-api="" data-token=' not in http.get("/app/chat").text
+        assert 'data-api="" data-token=' not in http.get("/app/chat/widget").text
     monkeypatch.setattr(settings, "chat_seed_demo", True)
     app = create_app(registry=ModelRegistry(), chat=ChatService(channel=channel))
     with TestClient(app) as http:
         http.cookies.set(ACK_COOKIE, "1")
-        assert 'data-api="" data-token=' in http.get("/app/chat").text
+        assert 'data-api="" data-token=' in http.get("/app/chat/widget").text
 
 
 def test_nothing_is_seeded_by_default(channel):

@@ -8,7 +8,7 @@ applies from `master` in the `production` environment); `infra/bootstrap` must b
 | Piece | Choice and why |
 |---|---|
 | Network | Dedicated VPC `10.20.0.0/16`, one public subnet in `us-east-1a`, IGW. No NAT gateway, no load balancer — one box does not need them and they would add ~US$48/month. |
-| Instance | `t3.small` on-demand (2 GiB plus a 2 GiB swap file), Ubuntu 24.04 (Canonical AMI), IMDSv2 required (hop limit 2 so containers can use the instance role), encrypted 30 GB gp3 root. No SSH key, no port 22: access is SSM Session Manager / Run Command. It runs Caddy, the API (landing and model pages), Postgres and the Grafana stack; the chat and the voice call are not deployed. |
+| Instance | `t3.small` on-demand (2 GiB plus a 2 GiB swap file), Ubuntu 24.04 (Canonical AMI), IMDSv2 required (hop limit 2 so containers can use the instance role), encrypted 30 GB gp3 root. No SSH key, no port 22: access is SSM Session Manager / Run Command. It runs Caddy, the API (landing, model pages and chat), Postgres and the Grafana stack; the voice call is not deployed. |
 | Data volume | gp3 20 GB, encrypted, `prevent_destroy`, mounted at `/srv/tcc/data` by user data (formatted only when blank, fstab by UUID). Replacing the instance reattaches it, so Postgres, Grafana and Caddy data survive. |
 | Elastic IP | Stable target for DNS across instance replacements. |
 | Security group | 80/tcp, 443/tcp, 443/udp (HTTP/3). No 22. |

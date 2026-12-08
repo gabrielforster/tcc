@@ -1,0 +1,642 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#ffffff">
+<title>Conversa · Cobrança assistida</title>
+<style>
+{{site_css}}
+
+body {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--sunk);
+}
+
+/* The app bar: who you are speaking as. */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--paper-raised);
+  border-bottom: 1px solid var(--rule);
+}
+.bar > div {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 8px 12px;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+.icon {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+.icon:hover {
+  background: var(--sunk);
+  color: var(--ink);
+}
+.icon svg {
+  width: 22px;
+  height: 22px;
+}
+.id {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.avatar {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft);
+  color: var(--brand);
+  font-family: var(--mono);
+  font-weight: 500;
+  font-size: 0.82rem;
+}
+.id > span:last-child {
+  min-width: 0;
+}
+.id b {
+  display: block;
+  font-family: var(--mono);
+  font-weight: 500;
+  font-size: 0.95rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.id small {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.id small .late {
+  color: var(--late);
+}
+
+.chat {
+  flex: 1;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 14px 12px 8px;
+}
+.persona {
+  max-width: 34em;
+  margin: 0 auto 16px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--paper-raised);
+  box-shadow: var(--shadow);
+  font-size: 0.86rem;
+  color: var(--ink-soft);
+}
+.persona p {
+  margin: 0;
+}
+.persona strong {
+  color: var(--ink);
+}
+/* The app bar already carries the figures. */
+.persona .facts {
+  display: none;
+}
+.persona .extra {
+  margin-top: 4px;
+}
+
+.thread {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.msg {
+  max-width: min(86%, 34em);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.msg.agent {
+  align-self: flex-start;
+}
+.msg.customer {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+.msg + .msg.customer,
+.msg.customer + .msg {
+  margin-top: 8px;
+}
+.who {
+  margin: 0 4px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--brand);
+}
+.bubble {
+  padding: 8px 12px 6px;
+  border-radius: 14px;
+  box-shadow: 0 1px 1px rgb(12 26 35 / 0.08);
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.bubble .text {
+  white-space: pre-line;
+}
+.agent .bubble {
+  background: var(--paper-raised);
+  border-top-left-radius: 4px;
+}
+.customer .bubble {
+  background: #d8e8f1;
+  border-top-right-radius: 4px;
+}
+.time {
+  float: right;
+  margin: 6px 0 -2px 10px;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  color: var(--ink-soft);
+}
+.typing .text {
+  color: var(--ink-soft);
+}
+
+/* What grounded the reply, inside the bubble it grounded. */
+.refs {
+  clear: both;
+  margin-top: 8px;
+  padding-top: 4px;
+  border-top: 1px dashed var(--rule-strong);
+  font-size: 0.84rem;
+}
+.refs summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--accent);
+}
+.refs summary::-webkit-details-marker {
+  display: none;
+}
+.refs summary::before {
+  /* The same folded page as the brand mark: a document. */
+  content: "";
+  width: 10px;
+  height: 12px;
+  flex: none;
+  border-radius: 1px;
+  background:
+    linear-gradient(225deg, var(--paper-raised) 0 3px, transparent 3px),
+    currentColor;
+}
+.refs[open] summary {
+  color: var(--ink);
+}
+.refs ol {
+  list-style: none;
+  margin: 4px 0 2px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.refs li {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--paper);
+  border-left: 3px solid var(--brand);
+}
+.refs .doc {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 0.8rem;
+}
+.refs .score {
+  font-family: var(--mono);
+  font-weight: 400;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+.refs blockquote {
+  margin: 4px 0 0;
+  max-height: 11em;
+  overflow-y: auto;
+  white-space: pre-line;
+  color: var(--ink-soft);
+}
+.meta {
+  margin: 0 4px;
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  color: var(--ink-soft);
+}
+
+.system {
+  align-self: center;
+  max-width: 30em;
+  margin: 8px 0;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--paper);
+  font-size: 0.82rem;
+  text-align: center;
+  color: var(--ink-soft);
+}
+.system.warn {
+  background: var(--late-soft);
+  color: var(--late);
+}
+.system .button {
+  margin-top: 8px;
+  min-height: 38px;
+}
+
+.composer {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  background: var(--paper-raised);
+  border-top: 1px solid var(--rule);
+  padding: 8px 0 calc(8px + env(safe-area-inset-bottom));
+}
+.composer > * {
+  max-width: 760px;
+  margin-left: auto;
+  margin-right: auto;
+}
+.chips {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 0 12px 8px;
+  scrollbar-width: none;
+}
+.chips::-webkit-scrollbar {
+  display: none;
+}
+.chip {
+  flex: none;
+  min-height: 34px;
+  padding: 5px 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 8px;
+  background: var(--paper-raised);
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.86rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.chip:hover:not([disabled]) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.chip[disabled] {
+  color: var(--ink-soft);
+  cursor: default;
+}
+.compose {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 0 12px;
+}
+.compose textarea {
+  flex: 1;
+  min-height: 44px;
+  max-height: 140px;
+  resize: none;
+  padding: 10px 16px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 22px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  /* 16px stops iOS from zooming into the field. */
+  font-size: 16px;
+  line-height: 1.4;
+}
+.compose textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--paper-raised);
+}
+.send {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: var(--accent-ink);
+  cursor: pointer;
+}
+.send:hover:not([disabled]) {
+  background: var(--accent-strong);
+}
+.send[disabled] {
+  opacity: 0.4;
+  cursor: default;
+}
+.send svg {
+  width: 20px;
+  height: 20px;
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#mensagem">Pular para a mensagem</a>
+{{banner}}
+<header class="bar"><div>
+  <a class="icon" href="/app/chat" aria-label="Trocar de cliente">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+  </a>
+  {{identity}}
+  <button type="button" class="icon" id="recomecar" aria-label="Recomeçar a conversa" title="Recomeçar">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+  </button>
+</div></header>
+
+<main class="chat" id="chat" data-token="{{token}}">
+  {{persona}}
+  <ol class="thread" id="thread" aria-live="polite" aria-label="Conversa"></ol>
+</main>
+
+<footer class="composer">
+  <div class="chips" id="prontas" aria-label="Mensagens prontas">{{prompts}}</div>
+  <form class="compose" id="form">
+    <label class="visually-hidden" for="mensagem">Mensagem</label>
+    <textarea id="mensagem" rows="1" maxlength="4000" placeholder="Mensagem" autocomplete="off" disabled></textarea>
+    <button class="send" type="submit" id="enviar" disabled aria-label="Enviar">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.4 20.4l17.45-7.48a1 1 0 0 0 0-1.84L3.4 3.6a.99.99 0 0 0-1.39.91L2 9.12c0 .5.37.93.87.99L17 12 2.87 13.88c-.5.07-.87.5-.87 1l.01 4.61c0 .71.73 1.2 1.39.91z"/></svg>
+    </button>
+  </form>
+</footer>
+
+<script>
+"use strict";
+
+const root = document.getElementById("chat");
+const thread = document.getElementById("thread");
+const form = document.getElementById("form");
+const input = document.getElementById("mensagem");
+const sendButton = document.getElementById("enviar");
+const chips = [...document.querySelectorAll("[data-prompt]")];
+const token = root.dataset.token || null;
+
+const INTENTS = {
+  debt_inquiry: "dúvida sobre a dívida",
+  second_copy: "segunda via",
+  negotiation: "negociação",
+  dispute: "contestação",
+  payment_claim: "pagamento informado",
+  opt_out: "pedido de não contato",
+  small_talk: "conversa",
+  unknown: "sem classificação",
+};
+const RESPONDERS = {
+  template: "montada dos trechos",
+  llm: "escrita pelo LLM",
+  agent: "escrita pelo LLM",
+};
+const DOCUMENTS = {
+  "faq.md": "Perguntas frequentes",
+  "politica-de-cobranca.md": "Política de cobrança",
+  "tabela-de-parcelamento.csv": "Tabela de parcelamento",
+};
+
+let sessionId = null;
+let busy = false;
+let ended = false;
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children.filter((child) => child !== null && child !== undefined));
+  return node;
+}
+
+function toBottom() {
+  window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+}
+
+function now() {
+  return new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+}
+
+function setBusy(value) {
+  busy = value;
+  const off = value || ended || !sessionId;
+  input.disabled = ended || !sessionId;
+  sendButton.disabled = off;
+  for (const chip of chips) chip.disabled = off;
+}
+
+function system(text, { warn = false, action = null } = {}) {
+  const item = el("li", { className: "system" + (warn ? " warn" : "") }, el("div", { textContent: text }));
+  if (action) item.append(action);
+  thread.append(item);
+  toBottom();
+  return item;
+}
+
+function restartButton(label = "Nova conversa") {
+  return el("button", { type: "button", className: "button secondary", textContent: label, onclick: restart });
+}
+
+function documentTitle(source) {
+  const title = DOCUMENTS[source.document] || source.document;
+  const row = /:(\d+)#/.exec(source.passage);
+  return row ? `${title}, linha ${row[1]}` : title;
+}
+
+function plain(text) {
+  // The knowledge base is Markdown; show the words, not the markup. A heading flattened into
+  // a line by the passage-quoting answer starts a new paragraph.
+  return text
+    .replace(/\s*#{1,6}\s+/g, "\n\n")
+    .replace(/\*\*(.+?)\*\*/g, "$1")
+    .trim();
+}
+
+function sourcesPanel(sources) {
+  const list = el("ol");
+  for (const source of sources) {
+    list.append(
+      el(
+        "li",
+        {},
+        el(
+          "div",
+          { className: "doc" },
+          el("span", { textContent: documentTitle(source) }),
+          el("span", { className: "score", title: "similaridade com a pergunta", textContent: source.score.toFixed(2).replace(".", ",") }),
+        ),
+        el("blockquote", { textContent: plain(source.text) }),
+      ),
+    );
+  }
+  const names = [...new Set(sources.map((s) => DOCUMENTS[s.document] || s.document))].join(", ");
+  const word = sources.length === 1 ? "fonte" : "fontes";
+  return el("details", { className: "refs" }, el("summary", { textContent: `${sources.length} ${word} · ${names}` }), list);
+}
+
+function message(role, text, { label = null, reply = null } = {}) {
+  const item = el("li", { className: "msg " + role });
+  if (label) item.append(el("span", { className: "who", textContent: label }));
+  const bubble = el(
+    "div",
+    { className: "bubble" },
+    el("span", { className: "text", textContent: text }),
+    el("span", { className: "time", textContent: now() }),
+  );
+  item.append(bubble);
+  if (reply) {
+    if (reply.sources && reply.sources.length) bubble.append(sourcesPanel(reply.sources));
+    const meta = [];
+    if (reply.intent) meta.push(INTENTS[reply.intent] || reply.intent);
+    if (reply.responder) meta.push(RESPONDERS[reply.responder] || reply.responder);
+    if (reply.latency_ms) meta.push(Math.round(reply.latency_ms) + " ms");
+    if (meta.length) item.append(el("div", { className: "meta", textContent: meta.join(" · ") }));
+  }
+  thread.append(item);
+  toBottom();
+  return item;
+}
+
+async function api(path, options = {}) {
+  const response = await fetch(path, {
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    ...options,
+  });
+  const body = response.status === 204 ? null : await response.json().catch(() => null);
+  if (!response.ok) {
+    const error = new Error((body && body.detail) || response.statusText);
+    error.status = response.status;
+    throw error;
+  }
+  return body;
+}
+
+async function start() {
+  thread.replaceChildren();
+  ended = false;
+  sessionId = null;
+  setBusy(true);
+  const loading = system("Abrindo a conversa…");
+  try {
+    const session = await api("/chat/sessions", { method: "POST", body: JSON.stringify({ token }) });
+    sessionId = session.session_id;
+    const transcript = await api("/chat/sessions/" + encodeURIComponent(sessionId));
+    loading.remove();
+    transcript.turns.forEach((turn, index) => {
+      if (turn.role !== "agent") return;
+      message("agent", turn.text, { label: index === 0 ? "Atendimento" : "Atendimento · contato proativo" });
+    });
+    setBusy(false);
+    if (window.matchMedia("(min-width: 720px)").matches) input.focus();
+  } catch (error) {
+    loading.remove();
+    system("Não foi possível abrir a conversa agora. " + error.message, { warn: true, action: restartButton("Tentar de novo") });
+    setBusy(false);
+  }
+}
+
+function end(text) {
+  ended = true;
+  setBusy(false);
+  system(text, { action: restartButton() });
+}
+
+async function send(text) {
+  text = text.trim();
+  if (!text || busy || ended || !sessionId) return;
+  message("customer", text);
+  input.value = "";
+  grow();
+  setBusy(true);
+  const typing = message("agent typing", "digitando…", { label: "Atendimento" });
+  try {
+    const reply = await api(`/chat/sessions/${encodeURIComponent(sessionId)}/messages`, {
+      method: "POST",
+      body: JSON.stringify({ text }),
+    });
+    typing.remove();
+    const shown = reply.sources && reply.sources.length ? reply.text.replace(/\n*\s*fontes?\s*:.*$/gim, "").trim() : reply.text;
+    message("agent", plain(shown), { label: "Atendimento", reply });
+    setBusy(false);
+    if (reply.opted_out) system("Pedido de não contato registrado: o agente proativo não escreve mais para este cliente.");
+    if (reply.escalated) end("Encaminhada para uma pessoa da equipe. A conversa automática termina aqui.");
+  } catch (error) {
+    typing.remove();
+    setBusy(false);
+    if (error.status === 409) end("Esta conversa já foi encerrada.");
+    else if (error.status === 404) end("A conversa expirou.");
+    else if (error.status === 429) system("Muitas mensagens em pouco tempo. Espere alguns segundos e tente de novo.", { warn: true });
+    else system("A mensagem não foi enviada. " + error.message, { warn: true });
+  }
+}
+
+function restart() {
+  if (sessionId) {
+    fetch("/chat/sessions/" + encodeURIComponent(sessionId), { method: "DELETE", keepalive: true }).catch(() => {});
+  }
+  // A reload asks the server again, so a customer's proactive contact is written again too.
+  if (token) location.reload();
+  else start();
+}
+
+function grow() {
+  input.style.height = "auto";
+  input.style.height = Math.min(input.scrollHeight + 2, 140) + "px";
+}
+
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  send(input.value);
+});
+input.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    send(input.value);
+  }
+});
+input.addEventListener("input", grow);
+for (const chip of chips) chip.addEventListener("click", () => send(chip.textContent));
+document.getElementById("recomecar").addEventListener("click", restart);
+
+start();
+</script>
+</body>
+</html>

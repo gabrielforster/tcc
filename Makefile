@@ -3,11 +3,11 @@
 setup:            ## install dependencies (uv creates .venv with Python 3.12)
 	uv sync --all-extras
 
-site:             ## what production serves, from this checkout: landing and model pages on :8000
+site:             ## what production serves, from this checkout: landing, model pages and chat on :8000
 	docker compose up -d --wait postgres minio
 	uv run collection db upgrade
 	uv run collection tenant seed
-	CHAT_ENABLED=false uv run collection serve --reload
+	CALL_ENABLED=false uv run collection serve --reload
 
 dev:              ## the whole demo in Docker on :8000, chat and voice call included
 	docker compose up -d --wait postgres minio livekit

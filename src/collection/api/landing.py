@@ -1,14 +1,25 @@
 """Landing page, disclaimer acknowledgement and the gated demo pages."""
 
+import html as markup
+from datetime import date
+from typing import TYPE_CHECKING
 from urllib.parse import parse_qs
 
-from fastapi import APIRouter, Query, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 
 from collection.api import pages
+from collection.api.ranking import InvalidBatch
 from collection.channels.outbound import SEED_DEMO_CUSTOMER
 from collection.channels.session import issue_token
 from collection.config import settings
+from collection.outreach.brief import brl
+
+if TYPE_CHECKING:
+    from collection.api.app import ModelRegistry
+
+FONTS = pages.WEB_DIR / "fonts"
+PREVIEW_ROWS = 3
 
 _CURRENT = 'aria-current="page"'
 
@@ -50,43 +61,103 @@ MODEL_PAGES: dict[str, dict[str, str]] = {
 }
 
 
-def create_landing_router(chat_enabled: bool) -> APIRouter:
+def queue_preview(registry: "ModelRegistry | None", rows: int = PREVIEW_ROWS) -> str:
+    """The head of today's queue as the landing page shows it; empty without a model."""
+    from collection.api.preview import book_ranking
+    from collection.api.queue import TASK, demo_book
+
+    if registry is None:
+        return ""
+    try:
+        ranking = book_ranking(registry.get(TASK))
+    except (HTTPException, InvalidBatch):
+        return ""
+    invoices, _ = demo_book(date.today())
+    facts = invoices.set_index("invoice_id")
+    items = []
+    for row in sorted(ranking, key=lambda r: r.priority)[:rows]:
+        amount = float(facts.at[row.invoice_id, "amount"])
+        days = int(facts.at[row.invoice_id, "days_late"])
+        share = round(row.probability * 100)
+        items.append(
+            "<li>"
+            f'<span class="rank num">{row.priority}</span>'
+            f'<span class="who">{markup.escape(str(row.customer_id)[:12])}…'
+            f"<small>{markup.escape(brl(amount))} · "
+            f'<span class="late">{days} {"dia" if days == 1 else "dias"}</span></small></span>'
+            f'<span class="p"><span class="num">{share}%</span>'
+            f'<span class="bar"><i style="width: {share}%"></i></span></span>'
+            "</li>"
+        )
+    return (
+        f'<ol class="queue">{"".join(items)}</ol>'
+        f'<p class="foot">{len(ranking)} faturas vencidas na fila de hoje, ordenadas pela chance '
+        "de pagar em 30 dias.</p>"
+    )
+
+
+def _sections(html: str, chat_enabled: bool, call_enabled: bool) -> str:
+    html = pages.keep_section(html, "chat") if chat_enabled else pages.drop_section(html, "chat")
+    if chat_enabled and call_enabled:
+        return pages.keep_section(html, "call")
+    return pages.drop_section(html, "call")
+
+
+def create_landing_router(
+    chat_enabled: bool, call_enabled: bool = True, registry: "ModelRegistry | None" = None
+) -> APIRouter:
     router = APIRouter(include_in_schema=False)
+    fonts = {path.name for path in FONTS.glob("*.woff2")}
+
+    @router.get("/static/fonts/{name}")
+    def font(name: str) -> FileResponse:
+        if name not in fonts:
+            raise HTTPException(status_code=404)
+        return FileResponse(
+            FONTS / name,
+            media_type="font/woff2",
+            headers={"Cache-Control": "public, max-age=31536000, immutable"},
+        )
 
     @router.get("/", response_class=HTMLResponse)
-    def landing(request: Request, next_: str | None = Query(None, alias="next")) -> HTMLResponse:
+    def landing() -> HTMLResponse:
+        preview = queue_preview(registry)
+        html = pages.render("landing.html", queue=preview)
+        html = pages.keep_section(html, "ranked") if preview else pages.drop_section(html, "ranked")
+        return HTMLResponse(_sections(html, chat_enabled, call_enabled))
+
+    @router.get("/app", response_class=HTMLResponse)
+    def models_hub(request: Request, next_: str | None = Query(None, alias="next")) -> HTMLResponse:
+        target = pages.safe_next(next_)
         html = pages.render(
-            "landing.html",
+            "modelos.html",
             retention_days=str(settings.transcript_retention_days),
-            next=pages.safe_next(next_) or "",
+            next=target or "",
+            ack_label="Li o aviso, continuar" if target else "Li o aviso, ver os modelos",
         )
         if pages.acknowledged(request):
             html = pages.keep_section(html, keep="picker", drop="gate")
         else:
             html = pages.keep_section(html, keep="gate", drop="picker")
-        # The call server ships with the chat: one flag hides both.
-        if chat_enabled:
-            html = pages.keep_section(html, keep="assistants")
-        else:
-            html = pages.drop_section(html, "assistants")
+        html = _sections(html, chat_enabled, call_enabled)
         # Body depends on the cookie; never cache the picker for an unacknowledged visitor.
         return HTMLResponse(html, headers={"Cache-Control": "no-store", "Vary": "Cookie"})
 
     @router.post("/aviso")
     async def acknowledge(request: Request) -> RedirectResponse:
         form = parse_qs((await request.body()).decode("utf-8", "replace"))
-        target = pages.safe_next((form.get("next") or [None])[0]) or "/#demos"
+        target = pages.safe_next((form.get("next") or [None])[0]) or "/app#demos"
         response = RedirectResponse(target, status_code=303)
         pages.remember_acknowledgement(request, response)
         return response
 
     if chat_enabled:
 
-        @router.get("/app/chat", response_class=HTMLResponse)
-        def chat_page(request: Request) -> Response:
+        @router.get("/app/chat/widget", response_class=HTMLResponse)
+        def widget_page(request: Request) -> Response:
             if redirect := pages.gate(request):
                 return redirect
-            html = pages.render("demo.html")
+            html = pages.render("widget.html")
             if settings.chat_seed_demo:
                 # Anonymous sessions have empty mailboxes; serve the seeded customer's token.
                 html = html.replace(
@@ -94,7 +165,7 @@ def create_landing_router(chat_enabled: bool) -> APIRouter:
                     f'data-api="" data-token="{issue_token(SEED_DEMO_CUSTOMER)}"',
                     1,
                 )
-            return HTMLResponse(html)
+            return HTMLResponse(_sections(html, chat_enabled, call_enabled))
 
     @router.get("/app/fila", response_class=HTMLResponse)
     def queue_page(request: Request) -> Response:
@@ -114,7 +185,7 @@ def create_landing_router(chat_enabled: bool) -> APIRouter:
             return redirect
         return HTMLResponse(pages.render("modelo.html", **MODEL_PAGES["default"]))
 
-    if chat_enabled:
+    if chat_enabled and call_enabled:
 
         @router.get("/app/call")
         def call_page() -> RedirectResponse:

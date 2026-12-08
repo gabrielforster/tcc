@@ -54,10 +54,26 @@ def acknowledged(client):
     return client
 
 
-def test_the_landing_page_shows_the_disclaimer_and_hides_the_demos(client):
+GITHUB = "https://github.com/gabrielforster/tcc"
+
+
+def test_the_landing_page_asks_what_to_see(client):
     page = client.get("/")
     assert page.status_code == 200
     assert BANNER_TEXT in page.text
+    assert 'href="/app"' in page.text and 'href="/app/chat"' in page.text
+    assert 'action="/aviso"' not in page.text, "the notice comes with the demos, not here"
+
+
+def test_the_code_opens_in_a_new_tab(client):
+    page = client.get("/").text
+    link = page[page.index(f'href="{GITHUB}"') :].split(">", 1)[0]
+    assert 'target="_blank"' in link and "noopener" in link
+
+
+def test_the_models_hub_shows_the_disclaimer_and_hides_the_demos(client):
+    page = client.get("/app")
+    assert page.status_code == 200
     assert 'action="/aviso"' in page.text
     for path in ("/app/chat", "/app/call", "/app/fila"):
         assert f'href="{path}"' not in page.text
@@ -65,22 +81,22 @@ def test_the_landing_page_shows_the_disclaimer_and_hides_the_demos(client):
 
 
 def test_the_disclaimer_states_what_a_visitor_must_know(client):
-    text = " ".join(client.get("/").text.split())
+    text = " ".join(client.get("/app").text.split())
     assert "Católica de Santa Catarina" in text and "Portfólio" in text
     assert "sintético" in text and "Não digite dados seus" in text
     assert f"até {settings.transcript_retention_days} dias" in text
     assert "gravada e transcrita" in text
 
 
-def test_the_landing_page_leads_with_the_two_models(client):
-    text = client.get("/").text
+def test_the_models_hub_leads_with_the_two_models(client):
+    text = client.get("/app").text
     assert "Modelo 1 · Pagamento" in text and "Modelo 2 · Inadimplência" in text
     assert '<section class="sheet"' in text and '<body class="has-sheet">' in text
     assert 'href="/app/modelo"' not in text, "the models unlock only after the notice"
 
 
 def test_after_the_notice_the_models_are_links_and_the_sheet_is_gone(acknowledged):
-    text = acknowledged.get("/").text
+    text = acknowledged.get("/app").text
     assert 'href="/app/modelo"' in text and 'href="/app/modelo/inadimplencia"' in text
     assert '<section class="sheet"' not in text and '<body class="has-sheet">' not in text
 
@@ -88,18 +104,19 @@ def test_after_the_notice_the_models_are_links_and_the_sheet_is_gone(acknowledge
 def test_acknowledging_sets_a_cookie_and_shows_the_picker(client):
     response = client.post("/aviso", data={"next": ""}, follow_redirects=False)
     assert response.status_code == 303
-    assert response.headers["location"] == "/#demos"
+    assert response.headers["location"] == "/app#demos"
     cookie = response.headers["set-cookie"]
     assert f"{ACK_COOKIE}=1" in cookie and "HttpOnly" in cookie and "SameSite=lax" in cookie
-    page = client.get("/").text
+    page = client.get("/app").text
     for path in ("/app/chat", "/app/call", "/app/fila"):
         assert f'href="{path}"' in page
     assert 'action="/aviso"' not in page
 
 
 def test_the_picker_does_not_link_to_grafana_or_the_wiki(acknowledged):
-    page = acknowledged.get("/").text.lower()
-    assert "grafana" not in page and "wiki" not in page
+    for path in ("/", "/app"):
+        page = acknowledged.get(path).text.lower()
+        assert "grafana" not in page and "wiki" not in page
 
 
 def test_the_cookie_is_secure_behind_https(client):
@@ -109,13 +126,14 @@ def test_the_cookie_is_secure_behind_https(client):
     assert "Secure" in response.headers["set-cookie"]
 
 
-@pytest.mark.parametrize("path", ["/app/chat", "/app/fila"])
+@pytest.mark.parametrize("path", ["/app/chat", "/app/chat/visitante", "/app/fila"])
 def test_a_demo_page_sends_an_unacknowledged_visitor_to_the_disclaimer(client, path):
     response = client.get(path, follow_redirects=False)
     assert response.status_code == 303
-    assert response.headers["location"] == f"/?next={path}"
-    landing = client.get(response.headers["location"]).text
-    assert f'name="next" value="{path}"' in landing
+    assert response.headers["location"] == f"/app?next={path}"
+    hub = client.get(response.headers["location"]).text
+    assert f'name="next" value="{path}"' in hub
+    assert "Li o aviso, continuar" in hub
 
 
 def test_acknowledging_from_a_shared_link_returns_to_that_page(client):
@@ -126,18 +144,20 @@ def test_acknowledging_from_a_shared_link_returns_to_that_page(client):
 @pytest.mark.parametrize("target", ["https://evil.test/", "//evil.test/app/x", "/docs"])
 def test_the_return_address_cannot_leave_the_demo_pages(client, target):
     response = client.post("/aviso", data={"next": target}, follow_redirects=False)
-    assert response.headers["location"] == "/#demos"
-    assert "evil" not in client.get(f"/?next={target}").text
+    assert response.headers["location"] == "/app#demos"
+    assert "evil" not in client.get(f"/app?next={target}").text
 
 
-@pytest.mark.parametrize("path", ["/", "/app/chat", "/app/fila"])
+@pytest.mark.parametrize(
+    "path", ["/", "/app", "/app/chat", "/app/chat/visitante", "/app/chat/widget", "/app/fila"]
+)
 def test_every_page_carries_the_banner(acknowledged, path):
     page = acknowledged.get(path)
     assert page.status_code == 200
     assert BANNER_TEXT in page.text
 
 
-def test_the_old_chat_address_redirects_to_the_new_page(client):
+def test_the_old_widget_address_redirects_to_the_chat(client):
     response = client.get("/chat/demo", follow_redirects=False)
     assert response.status_code == 301
     assert response.headers["location"] == "/app/chat"
@@ -239,15 +259,67 @@ def site_only(index, monkeypatch):
 
 
 def test_without_the_assistants_the_site_does_not_link_to_them(site_only):
-    page = site_only.get("/").text
-    assert 'href="/app/chat"' not in page and 'href="/app/call"' not in page
+    for path in ("/", "/app"):
+        page = site_only.get(path).text
+        assert 'href="/app/chat"' not in page and 'href="/app/call"' not in page
+    page = site_only.get("/app").text
     assert 'href="/app/modelo"' in page and 'href="/app/fila"' in page
     site_only.cookies.clear()
-    assert "gravada e transcrita" not in site_only.get("/").text
+    assert "gravada e transcrita" not in site_only.get("/app").text
 
 
 def test_without_the_assistants_their_pages_are_gone(site_only):
-    for path in ("/app/chat", "/app/call"):
+    for path in ("/app/chat", "/app/chat/visitante", "/app/chat/widget", "/app/call"):
         assert site_only.get(path, follow_redirects=False).status_code == 404
     for path in ("/app/modelo", "/app/modelo/inadimplencia", "/app/fila"):
         assert site_only.get(path).status_code == 200
+
+
+@pytest.fixture
+def chat_without_call(index, monkeypatch):
+    """Production: the chat is deployed, the voice call server is not."""
+    monkeypatch.setattr(settings, "call_enabled", False)
+    with _client(index, ModelRegistry(loader=lambda: {"propensity": _bundle()})) as http:
+        http.cookies.set(ACK_COOKIE, "1")
+        yield http
+
+
+def test_with_the_chat_but_no_call_only_the_chat_is_offered(chat_without_call):
+    for path in ("/", "/app", "/app/chat/widget"):
+        page = chat_without_call.get(path).text
+        assert 'href="/app/call"' not in page
+    assert 'href="/app/chat"' in chat_without_call.get("/app").text
+    assert chat_without_call.get("/app/call", follow_redirects=False).status_code == 404
+    chat_without_call.cookies.clear()
+    notice = chat_without_call.get("/app").text
+    assert "gravada e transcrita" not in notice and "No chat as respostas" in notice
+
+
+def test_the_fonts_are_served_and_nothing_else_is(client):
+    font = client.get("/static/fonts/ibm-plex-sans.woff2")
+    assert font.status_code == 200 and font.headers["content-type"] == "font/woff2"
+    assert "immutable" in font.headers["cache-control"]
+    for name in ("../site.css", "landing.html", "nope.woff2"):
+        assert client.get(f"/static/fonts/{name}").status_code == 404
+
+
+def test_the_landing_page_shows_the_head_of_todays_queue(client):
+    page = client.get("/").text
+    queue = client.get("/queue").json()
+    head = page[page.index('<ol class="queue">') :]
+    assert head.count("<li>") >= 1 and f"{queue['scored']} faturas vencidas" in page
+    assert queue["entries"][0]["customer_id"][:12] in head
+
+
+def test_the_landing_page_drops_the_queue_while_no_model_is_published(index):
+    with _client(index, ModelRegistry(loader=lambda: {})) as http:
+        page = http.get("/")
+    assert page.status_code == 200
+    assert 'class="queue"' not in page.text and "{{" not in page.text
+
+
+def test_the_three_ways_in_come_before_the_previews(client):
+    page = client.get("/").text
+    menu = page[page.index('<ul class="pick">') : page.index("Por dentro")]
+    for href in ('href="/app"', 'href="/app/chat"', f'href="{GITHUB}"'):
+        assert href in menu

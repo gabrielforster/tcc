@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Chat de cobrança · Cobrança assistida</title>
+    <title>Widget de atendimento · Cobrança assistida</title>
     <style>
 {{site_css}}
 
@@ -45,9 +45,8 @@
     {{banner}}
     {{masthead}}
     <main id="conteudo" class="page narrow">
-      <a class="back" href="/">← Demonstrações</a>
-      <h1>Converse com o agente</h1>
-      {{persona}}
+      <a class="back" href="/app/chat">← Chat</a>
+      <h1>O widget embutível</h1>
       <p class="lead">
         Esta página faz o papel do site de uma empresa que embutiu o widget de atendimento.
         O botão verde no canto inferior direito abre a conversa.
@@ -109,7 +108,7 @@ token = issue_token(customer_id)  # nunca no navegador</code></pre>
       <button type="button">Botão da página hospedeira</button>
 
       <hr class="rule">
-      <p class="pagenav">Outras demonstrações: <a href="/app/call">Chamada de voz</a> · <a href="/app/fila">Fila de contato</a></p>
+      <p class="pagenav">Outras demonstrações: <a href="/app/chat">Chat como cliente</a> · <a href="/app/fila">Fila de contato</a><!-- call --> · <a href="/app/call">Chamada de voz</a><!-- /call --></p>
     </main>
 
     <script src="/chat/widget.js" data-api="" data-title="Atendimento" defer></script>

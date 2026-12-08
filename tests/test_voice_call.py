@@ -392,7 +392,7 @@ def call_client(channel, monkeypatch):
 def test_the_call_page_sends_a_visitor_who_skipped_the_disclaimer_to_it(call_client):
     response = call_client.get("/app/call", follow_redirects=False)
     assert response.status_code == 303
-    assert response.headers["location"] == "/?next=/app/call"
+    assert response.headers["location"] == "/app?next=/app/call"
 
 
 def test_the_call_page_carries_the_banner_and_a_pinned_sdk(call_client):
@@ -433,7 +433,7 @@ def test_the_network_check_outcome_is_logged_under_a_stable_name(call_client, ca
 
 def test_the_call_server_sends_other_pages_to_the_api_in_local_runs(call_client, monkeypatch):
     monkeypatch.setattr(settings, "api_public_url", "http://api.local:8000")
-    response = call_client.get("/?next=/app/call", follow_redirects=False)
-    assert response.headers["location"] == "http://api.local:8000/?next=/app/call"
+    response = call_client.get("/app?next=/app/call", follow_redirects=False)
+    assert response.headers["location"] == "http://api.local:8000/app?next=/app/call"
     response = call_client.get("/app/chat", follow_redirects=False)
     assert response.headers["location"] == "http://api.local:8000/app/chat"

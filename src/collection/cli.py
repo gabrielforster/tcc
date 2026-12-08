@@ -288,13 +288,14 @@ def serve(
     elif not loaded.bundles:
         console.print("[yellow]warning[/] no trained models found; /score will return 404.")
     if settings.chat_enabled:
-        console.print(f"[green]demo[/] start at http://{host}:{port}/ (disclaimer, then the demos)")
-        console.print(f"[green]chat[/] widget demo at http://{host}:{port}/app/chat")
+        console.print(f"[green]demo[/] start at http://{host}:{port}/")
+        console.print(f"[green]chat[/] as a queue customer at http://{host}:{port}/app/chat")
+        console.print(f"[green]widget[/] embed demo at http://{host}:{port}/app/chat/widget")
         console.print(f"[dim]origins[/] {', '.join(settings.chat_origins)}")
         if seed_demo:
             console.print(
                 "[green]seed[/] scheduled contacts are seeded into this server's channel "
-                "at startup; the demo page identifies itself as the seeded customer"
+                "at startup; the widget page identifies itself as the seeded customer"
             )
     else:
         console.print(f"[green]site[/] start at http://{host}:{port}/ (landing and model pages)")

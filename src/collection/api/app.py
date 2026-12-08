@@ -151,10 +151,22 @@ def create_app(
             allow_headers=["Content-Type"],
         )
         app.include_router(create_router(chat))
-    app.include_router(create_landing_router(chat_enabled=settings.chat_enabled))
+    app.include_router(
+        create_landing_router(
+            chat_enabled=settings.chat_enabled,
+            call_enabled=settings.call_enabled,
+            registry=registry,
+        )
+    )
     app.include_router(create_queue_router(registry))
     app.include_router(create_preview_router(registry))
-    app.include_router(create_persona_router(registry, chat if settings.chat_enabled else None))
+    app.include_router(
+        create_persona_router(
+            registry,
+            chat if settings.chat_enabled else None,
+            call_enabled=settings.call_enabled,
+        )
+    )
 
     @app.get("/health", response_model=HealthResponse)
     def health() -> HealthResponse:

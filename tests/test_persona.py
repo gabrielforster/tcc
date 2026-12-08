@@ -15,6 +15,7 @@ from collection.api.pages import ACK_COOKIE
 from collection.api.queue import demo_book
 from collection.channels.voice_call import VoiceCallChannel
 from collection.channels.web import ChatChannel
+from collection.config import settings
 from collection.outreach.brief import brl
 from collection.voice.speak import ToneSynthesizer
 
@@ -60,8 +61,8 @@ def client(channel):
         yield http
 
 
-def _widget_token(page: str) -> str:
-    return re.search(r'widget\.js" data-api="" data-token="([^"]+)"', page).group(1)
+def _page_token(page: str) -> str:
+    return re.search(r'id="chat" data-token="([^"]+)"', page).group(1)
 
 
 def test_a_queue_item_is_found_with_its_customer(invoice_id):
@@ -102,6 +103,16 @@ def test_the_details_explain_the_item_and_link_to_both_channels(client, invoice_
     }
 
 
+def test_without_the_call_server_the_details_link_only_to_the_chat(
+    channel, invoice_id, monkeypatch
+):
+    monkeypatch.setattr(settings, "call_enabled", False)
+    registry = ModelRegistry(loader=lambda: {"propensity": _bundle()})
+    with TestClient(create_app(registry=registry, chat=ChatService(channel=channel))) as http:
+        links = http.get(f"/queue/{invoice_id}").json()["links"]
+    assert links == {"chat": f"/app/chat/cliente/{invoice_id}"}
+
+
 def test_the_details_refuse_an_unknown_item_and_a_missing_model(client, index):
     assert client.get("/queue/inv_nope").status_code == 404
     with TestClient(create_app(registry=ModelRegistry(loader=lambda: Loaded({})))) as http:
@@ -113,7 +124,7 @@ def test_the_chat_opens_as_the_customer_with_the_agents_contact(client, invoice_
     page = client.get(f"/app/chat/cliente/{invoice_id}")
     assert page.status_code == 200
     assert f"Você está no lugar do cliente {found.customer_id}" in page.text
-    session = client.post("/chat/sessions", json={"token": _widget_token(page.text)}).json()
+    session = client.post("/chat/sessions", json={"token": _page_token(page.text)}).json()
     assert session["identified"]
     turns = client.get(f"/chat/sessions/{session['session_id']}").json()["turns"]
     assert any(brl(found.amount) in turn["text"] for turn in turns if turn["role"] == "agent")
@@ -125,20 +136,62 @@ def test_the_chat_as_an_opted_out_customer_carries_no_contact(client, invoice_id
     monkeypatch.setattr(persona_module, "find", lambda _id, as_of=None: opted_out)
     page = client.get(f"/app/chat/cliente/{invoice_id}")
     assert "pediu para não ser contatado" in page.text
-    session = client.post("/chat/sessions", json={"token": _widget_token(page.text)}).json()
+    session = client.post("/chat/sessions", json={"token": _page_token(page.text)}).json()
     turns = client.get(f"/chat/sessions/{session['session_id']}").json()["turns"]
     assert not any(brl(found.amount) in turn["text"] for turn in turns)
+
+
+def test_the_picker_offers_queue_customers_and_an_anonymous_visitor(client):
+    page = client.get("/app/chat").text
+    picks = re.findall(r'href="/app/chat/cliente/(inv_[^"]+)"', page)
+    assert len(picks) == persona_module.FEATURED and len(set(picks)) == len(picks)
+    queue = {e["invoice_id"] for e in client.get("/queue").json()["entries"]}
+    assert set(picks) <= queue, "the same customers the queue shows"
+    assert re.search(r"\d+º de \d+ na fila", page)
+    assert 'href="/app/chat/visitante"' in page
+
+
+def test_the_featured_customers_accept_contact_and_span_the_queue():
+    picks = persona_module.featured()
+    assert not any(p.opted_out for p in picks)
+    assert len({p.customer_id for p in picks}) == len(picks)
+    lateness = [p.days_late for p in picks]
+    assert lateness == sorted(lateness) and lateness[0] < lateness[-1]
+
+
+def test_the_picker_works_before_any_model_is_published(channel):
+    app = create_app(registry=ModelRegistry(loader=lambda: {}), chat=ChatService(channel=channel))
+    with TestClient(app) as http:
+        http.cookies.set(ACK_COOKIE, "1")
+        page = http.get("/app/chat")
+    assert page.status_code == 200 and "/app/chat/cliente/inv_" in page.text
+    assert not re.search(r"\d+º de \d+ na fila", page.text)
+
+
+def test_the_conversation_offers_ready_messages(client, invoice_id):
+    as_customer = client.get(f"/app/chat/cliente/{invoice_id}").text
+    assert "data-prompt>Quanto eu devo hoje?</button>" in as_customer
+    visitor = client.get("/app/chat/visitante").text
+    assert 'id="chat" data-token=""' in visitor
+    assert "data-prompt>Quais são os juros e a multa por atraso?</button>" in visitor
+    assert "Quanto eu devo hoje?" not in visitor, "a visitor has no debt to ask about"
+
+
+def test_the_conversation_renders_text_not_html(client, invoice_id):
+    page = client.get(f"/app/chat/cliente/{invoice_id}").text
+    script = page[page.index("<script>") :]
+    assert "textContent" in script and "innerHTML" not in script
 
 
 def test_the_persona_pages_are_gated_and_unknown_items_go_back_to_the_queue(client):
     assert (
         client.get("/app/chat/cliente/inv_nope", follow_redirects=False)
         .headers["location"]
-        .endswith("/app/fila")
+        .endswith("/app/chat")
     )
     client.cookies.clear()
     response = client.get("/app/chat/cliente/inv_nope", follow_redirects=False)
-    assert response.status_code == 303 and response.headers["location"].startswith("/?next=")
+    assert response.status_code == 303 and response.headers["location"].startswith("/app?next=")
 
 
 def test_the_queue_page_opens_the_details_and_offers_both_channels(client):

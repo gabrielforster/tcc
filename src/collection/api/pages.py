@@ -65,7 +65,7 @@ def gate(request: Request) -> RedirectResponse | None:
     # Relative: in production Caddy routes `/` back to the API.
     if acknowledged(request):
         return None
-    return RedirectResponse(f"/?next={quote(request.url.path)}", status_code=303)
+    return RedirectResponse(f"/app?next={quote(request.url.path)}", status_code=303)
 
 
 def remember_acknowledgement(request: Request, response: RedirectResponse) -> None:

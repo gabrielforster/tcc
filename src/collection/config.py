@@ -42,6 +42,8 @@ class Settings(BaseSettings):
 
     # Off: no chat routes, and the landing page and queue stop linking to the chat and the call.
     chat_enabled: bool = True
+    # Off: the chat stays, but nothing links to the voice call, whose server is not deployed.
+    call_enabled: bool = True
     # The widget is cross-origin by design; narrow this once customers are identified.
     chat_allowed_origins: str = "*"
     # Demo only: fabricates contacts for fixture customers. Env, because serve imports by string.

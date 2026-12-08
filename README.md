@@ -137,8 +137,9 @@ until both answer their health checks:
 
 | What | Where |
 |---|---|
-| Landing (disclaimer gate, then the demo picker) | http://127.0.0.1:8000/ |
-| Chat demo | http://127.0.0.1:8000/app/chat |
+| Landing (models, chat or code) | http://127.0.0.1:8000/ |
+| Models (disclaimer gate, then the demo picker) | http://127.0.0.1:8000/app |
+| Chat as a queue customer | http://127.0.0.1:8000/app/chat |
 | Voice call demo | http://127.0.0.1:8100/app/call (allow the microphone) |
 | Contact queue | http://127.0.0.1:8000/app/fila |
 | API docs / health | http://127.0.0.1:8000/docs, http://127.0.0.1:8000/health |
@@ -185,7 +186,7 @@ make test lint            # database tests run only against TEST_DATABASE_URL, n
 | TLS and ingress | none: plain HTTP on :8000 and :8100 | Caddy with Let's Encrypt |
 | Object storage | MinIO, fixed dev keys | AWS S3, credentials from the instance role |
 | Database | Postgres container, `pgdata` volume | Postgres container, data on a separate EBS volume |
-| Chat, voice call, LLM, LiveKit | all on (`make dev`); `make site` turns them off | not deployed: `CHAT_ENABLED=false` |
+| Chat, voice call, LLM, LiveKit | all on (`make dev`); `make site` turns the call off | chat on; the LLM only once its key is set; no call: `CALL_ENABLED=false` |
 | Configuration | `.env` (optional; defaults match compose) | `.env` rendered from SSM `/tcc/prod/*` by `deploy.sh` |
 | Observability | off (no `OTEL_EXPORTER_OTLP_ENDPOINT`) | OpenTelemetry to Grafana (`lgtm`) |
 | Data | synthetic, seeded by `make dev` / `make seed` | synthetic only, seeded on every deploy |
@@ -253,7 +254,7 @@ Production is one EC2 host running [`deploy/compose.prod.yml`](./deploy/compose.
 | Service | What |
 |---|---|
 | `caddy` | TLS (Let's Encrypt) and routing by host ([`deploy/Caddyfile`](./deploy/Caddyfile)) |
-| `api` | This image, `collection serve` with `CHAT_ENABLED=false`: the landing page, the model pages, the queue and their API |
+| `api` | This image, `collection serve` with `CALL_ENABLED=false`: the landing page, the model pages, the queue, the chat and their API |
 | `migrate` | One-shot, run on every deploy: `db upgrade`, then the idempotent `tenant seed` |
 | `postgres` | pgvector, data on the separate EBS volume (`/srv/tcc/data/postgres`) |
 | `lgtm`, `otelcol` | Observability: traces, metrics and logs in Grafana, behind a login — see [`docs/observability.md`](./docs/observability.md) |
@@ -338,23 +339,28 @@ or missing feature columns are rejected with a 422 rather than silently scored.
 
 ### Public demo pages
 
-`/` is the entry point (and the poster's QR target): a one-line description of the project,
-then a disclaimer — academic project, synthetic data only, call audio recorded and
-transcribed under the retention policy — that must be acknowledged before the demo picker
+`/` is the entry point (and the poster's QR target): a one-line description of the project
+and three ways in — the models, the chat, or the code on GitHub (in a new tab). `/app` is
+the models hub: a disclaimer — academic project, synthetic data only, call audio recorded
+and transcribed under the retention policy — must be acknowledged before the demo picker
 appears. Every page carries the banner *"Dados sintéticos — nenhum dado de valores, ou
 pessoas, reais"*.
 
 | Page | Served by | What |
 |---|---|---|
-| `/` | API | Disclaimer gate, then the picker |
-| `/app/chat` | API | The chat widget demo (`/chat/demo` redirects here) |
+| `/` | API | What to see: the models, the chat, or the code |
+| `/app` | API | Disclaimer gate, then the models and the queue |
+| `/app/chat` | API | Pick a customer of today's queue, or an anonymous visitor (`/chat/demo` redirects here) |
+| `/app/chat/cliente/{invoice}` | API | The conversation as that customer: ready-made messages, and the cited passages under each reply |
+| `/app/chat/widget` | API | The embeddable widget on a host page |
 | `/app/call` | call server | The voice call, after a WebRTC network check (`/call/demo` redirects here) |
 | `/app/fila` | API | The contact queue: synthetic open receivables ranked by the propensity model |
 
 The acknowledgement is a cookie (`aviso_lido`, 30 days, `HttpOnly`), not localStorage,
 because only a cookie reaches the server: a direct link to `/app/...` is answered with a
-redirect to `/` before the page exists, on both servers. Production deploys only the API
-with `CHAT_ENABLED=false`, which drops `/app/chat` and `/app/call` and every link to them;
+redirect to `/app` before the page exists, on both servers. Production deploys only the API
+with `CALL_ENABLED=false`, which drops `/app/call` and every link to it (`CHAT_ENABLED=false`
+drops the chat too);
 locally (`make dev`) the two servers run on two ports, and `API_PUBLIC_URL` /
 `CALL_PUBLIC_URL` make each one's links reach the other.
 
@@ -491,8 +497,8 @@ conversations, measured in memory with the template responder.
 
 ### Web chat channel
 
-`make serve` exposes an embeddable chat widget at `/app/chat` (reached through the landing
-page at `/`), documented in [`docs/web-chat.md`](./docs/web-chat.md). One `<script>` tag embeds it on any page:
+`make serve` exposes the chat at `/app/chat` and an embeddable chat widget at
+`/app/chat/widget`, documented in [`docs/web-chat.md`](./docs/web-chat.md). One `<script>` tag embeds it on any page:
 
 ```html
 <script src="https://host/chat/widget.js" data-api="https://host" defer></script>
