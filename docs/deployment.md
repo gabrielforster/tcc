@@ -197,8 +197,9 @@ makes compose recreate the API container. To check:
 - a chat reply's `responder` field is `agent`. `agent:fallback` means the key is set but
   the call failed (bad key, model name, timeout); the API log has the error.
 
-To use another model, change `llm_model` in Terraform (e.g. `claude-haiku-5-5` for a
-cheaper chat) and apply. To use an OpenAI-compatible endpoint, set `llm_provider = "openai"`,
+The chat runs on `claude-haiku-5-5`: the agent answers short questions from passages it
+is handed, which does not need a larger model, and Haiku costs a fraction of Sonnet. To use
+another model, change `llm_model` in Terraform and apply. To use an OpenAI-compatible endpoint, set `llm_provider = "openai"`,
 then put `LLM_BASE_URL` and `LLM_API_KEY` in SSM.
 
 ## Rollback
