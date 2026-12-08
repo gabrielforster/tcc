@@ -63,6 +63,14 @@ install -d -m 0700 -o 10002 -g 10002 "$data_dir/caddy"
 install -d -m 0700 "$data_dir/postgres"
 install -d -m 0700 "$data_dir/lgtm"
 
+# Each deploy pulls a new SHA tag, and a tagged image is never dangling, so `prune -f` left
+# every old build on the root disk until a pull ran out of space. `-a` drops all images no
+# container uses; the running stack keeps its own, and a rollback pulls its tag again.
+log "freeing disk"
+docker image prune -af >/dev/null
+docker builder prune -f >/dev/null
+df -h / | tail -n 1
+
 log "pulling ghcr.io/gabrielforster/tcc:${tag}"
 compose pull --ignore-buildable --quiet
 compose build --quiet caddy
@@ -102,4 +110,5 @@ log "grafana accounts"
 # stdin, not a mount: a single-file bind mount keeps the old file after unpacking.
 compose exec -T lgtm bash -s <lgtm/grafana-accounts.sh
 
-docker image prune -f >/dev/null
+# The images the previous stack ran on are unused now.
+docker image prune -af >/dev/null
