@@ -11,14 +11,20 @@
 {{site_css}}
 
 .hero {
-  padding: 12px 0 8px;
+  padding: 4px 0 0;
+}
+/* The menu must end inside the first screen, even on a small phone. */
+@media (max-width: 520px) {
+  main.page {
+    padding-top: 8px;
+  }
 }
 .hero h1 {
-  font-size: clamp(2rem, 7.5vw, 3.4rem);
-  line-height: 1.04;
+  font-size: clamp(1.7rem, 7vw, 3.4rem);
+  line-height: 1.06;
   letter-spacing: -0.035em;
   max-width: 15em;
-  margin-bottom: 16px;
+  margin-bottom: 10px;
 }
 .hero h1 span {
   color: var(--brand);
@@ -26,8 +32,89 @@
 .hero p {
   margin: 0;
   max-width: 34em;
-  font-size: 1.08rem;
+  font-size: 1.05rem;
+  line-height: 1.45;
   color: var(--ink-soft);
+}
+
+/* The three ways in, all within the first screen of a phone. */
+.pick {
+  list-style: none;
+  margin: 20px 0 0;
+  padding: 0;
+  background: var(--paper-raised);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.pick li + li {
+  border-top: 1px solid var(--rule);
+}
+.pick a {
+  display: grid;
+  grid-template-columns: 40px 1fr 16px;
+  gap: 0 12px;
+  align-items: center;
+  padding: 12px 14px;
+  min-height: 64px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.pick a:hover {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.pick .ico {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft);
+  color: var(--brand);
+}
+.pick .ico svg {
+  width: 22px;
+  height: 22px;
+}
+.pick b {
+  display: block;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.pick small {
+  display: block;
+  font-size: 0.85rem;
+  line-height: 1.3;
+  color: var(--ink-soft);
+}
+.pick .chev {
+  width: 16px;
+  height: 16px;
+  color: var(--ink-soft);
+}
+@media (min-width: 860px) {
+  .pick {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .pick li + li {
+    border-top: 0;
+    border-left: 1px solid var(--rule);
+  }
+  .pick a {
+    height: 100%;
+    padding: 16px 18px;
+  }
+}
+
+.inside {
+  margin: 40px 0 0;
+  font-size: 1.05rem;
+}
+.inside + .board {
+  margin-top: 12px;
 }
 
 .board {
@@ -234,11 +321,34 @@
   <section class="hero">
     <h1>Quem cobrar primeiro, <span>e o que responder quando o cliente escreve.</span></h1>
     <p>
-      Dois modelos de aprendizado de máquina ordenam a fila de cobrança e avisam antes do
-      atraso. Um agente atende o cliente com respostas tiradas da política da empresa, e
-      mostra de onde tirou cada uma.
+      Dois modelos de aprendizado de máquina ordenam a fila de cobrança, e um agente atende
+      o cliente mostrando de onde tirou cada resposta.
     </p>
   </section>
+
+  <nav aria-label="O que você quer ver">
+    <ul class="pick">
+      <li><a href="/app">
+        <span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20h16"/><path d="M7 16v-5"/><path d="M12 16V6"/><path d="M17 16v-8"/></svg></span>
+        <span><b>Testar os modelos</b><small>Quem paga e quem fica inadimplente</small></span>
+        <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+      </a></li>
+      <!-- chat -->
+      <li><a href="/app/chat">
+        <span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></span>
+        <span><b>Conversar com o agente</b><small>Escreva como um cliente da fila</small></span>
+        <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+      </a></li>
+      <!-- /chat -->
+      <li><a href="https://github.com/gabrielforster/tcc" target="_blank" rel="noopener noreferrer">
+        <span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7l-5 5 5 5"/><path d="M16 7l5 5-5 5"/></svg></span>
+        <span><b>Ler o código</b><small>No GitHub, abre em nova aba</small></span>
+        <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg>
+      </a></li>
+    </ul>
+  </nav>
+
+  <h2 class="inside">Por dentro</h2>
 
   <div class="board">
     <section class="pane" aria-labelledby="modelos">

@@ -316,3 +316,10 @@ def test_the_landing_page_drops_the_queue_while_no_model_is_published(index):
         page = http.get("/")
     assert page.status_code == 200
     assert 'class="queue"' not in page.text and "{{" not in page.text
+
+
+def test_the_three_ways_in_come_before_the_previews(client):
+    page = client.get("/").text
+    menu = page[page.index('<ul class="pick">') : page.index("Por dentro")]
+    for href in ('href="/app"', 'href="/app/chat"', f'href="{GITHUB}"'):
+        assert href in menu
