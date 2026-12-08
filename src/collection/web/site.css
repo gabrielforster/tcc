@@ -1,52 +1,30 @@
+/* The poster's palette (Católica SC template): white paper, red for the brand, navy for
+   what can be clicked, Arial. The QR code on the poster lands here. */
 :root {
-  --paper: #f5f3ee;
-  --paper-raised: #fffefb;
-  --ink: #1b1d1c;
-  --ink-soft: #5d625f;
-  --accent: #1f5f46;
-  --accent-strong: #154634;
+  --paper: #ffffff;
+  --paper-raised: #f3f3f3;
+  --ink: #1a1a1a;
+  --ink-soft: #4a4a4a;
+  --brand: #c00000;
+  --accent: #000099;
+  --accent-strong: #00006b;
   --accent-ink: #ffffff;
-  --accent-soft: #e3ece6;
-  --rule: #dcd8cf;
-  --banner-bg: #1b1d1c;
-  --banner-ink: #f5f3ee;
-  --danger: #a3362a;
-  --danger-bg: #f8e6e2;
+  --accent-soft: #e8e8f7;
+  --rule: #d6d6d6;
+  --banner-bg: #1a1a1a;
+  --banner-ink: #ffffff;
+  --danger: #c00000;
+  --danger-bg: #fbecec;
   --danger-ink: #ffffff;
-  --info-bg: #ebe8e1;
-  --ok: #1f6b3f;
-  --ok-bg: #e2efe5;
-  --focus: #2f62c9;
-  --radius: 6px;
-  --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
-    sans-serif;
-  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
-  --mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace;
+  --info-bg: #f3f3f3;
+  --ok: #006b2d;
+  --ok-bg: #e6f2ea;
+  --focus: #ffbf47;
+  --radius: 0;
+  --sans: Arial, "Liberation Sans", Arimo, "Helvetica Neue", Helvetica, sans-serif;
+  --serif: var(--sans);
+  --mono: "Liberation Mono", Cousine, Menlo, Consolas, monospace;
   color-scheme: light;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #161816;
-    --paper-raised: #1e211f;
-    --ink: #ecebe6;
-    --ink-soft: #a3a69f;
-    --accent: #8fcfaa;
-    --accent-strong: #b2e2c5;
-    --accent-ink: #10251b;
-    --accent-soft: #233229;
-    --rule: #333733;
-    --banner-bg: #ecebe6;
-    --banner-ink: #161816;
-    --danger: #f19a8c;
-    --danger-bg: #3a1f1b;
-    --danger-ink: #2a0d09;
-    --info-bg: #252825;
-    --ok: #8fd6a6;
-    --ok-bg: #1b2c21;
-    --focus: #8fb4ff;
-    color-scheme: dark;
-  }
 }
 
 *,
@@ -70,16 +48,20 @@ body {
 
 a {
   color: var(--accent);
-  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
 }
 a:hover {
   color: var(--accent-strong);
+  text-decoration-thickness: 3px;
 }
 
+/* A yellow block with black text, as on public-service sites: visible on any background. */
 :focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-  border-radius: 2px;
+  outline: 3px solid var(--focus);
+  outline-offset: 0;
+  background-color: var(--focus);
+  color: #0b0c0c;
 }
 
 .skip {
@@ -101,7 +83,6 @@ a:hover {
   background: var(--banner-bg);
   color: var(--banner-ink);
   font-size: 0.8rem;
-  letter-spacing: 0.01em;
   text-align: center;
   padding: 5px 16px;
 }
@@ -115,17 +96,16 @@ a:hover {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  border-bottom: 1px solid var(--rule);
+  border-bottom: 4px solid var(--brand);
 }
 .brand {
-  font-family: var(--serif);
-  font-size: 1.1rem;
-  color: var(--ink);
+  font-size: 1.15rem;
+  color: var(--brand);
   text-decoration: none;
-  font-weight: 600;
+  font-weight: 700;
 }
 .brand:hover {
-  color: var(--ink);
+  color: var(--brand);
 }
 .brand-tag {
   font-size: 0.875rem;
@@ -144,10 +124,8 @@ a:hover {
 h1,
 h2,
 h3 {
-  font-family: var(--serif);
   line-height: 1.2;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font-weight: 700;
 }
 h1 {
   font-size: clamp(1.75rem, 4vw, 2.25rem);
@@ -166,15 +144,10 @@ h3 {
   display: inline-block;
   font-size: 0.9rem;
   margin-bottom: 20px;
-  text-decoration: none;
-}
-.back:hover {
-  text-decoration: underline;
 }
 .lead {
-  font-size: 1.1rem;
-  color: var(--ink-soft);
-  max-width: 40em;
+  font-size: 1.15rem;
+  max-width: 36em;
 }
 
 .rule {
@@ -212,6 +185,7 @@ h3 {
   cursor: not-allowed;
 }
 .button.primary {
+  box-shadow: 0 2px 0 #000;
   background: var(--accent);
   color: var(--accent-ink);
 }

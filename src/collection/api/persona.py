@@ -199,15 +199,14 @@ def queue_positions(registry: "ModelRegistry") -> tuple[dict[str, int], int]:
 
 
 def _picker_item(persona: Persona, position: int | None, total: int) -> str:
-    place = f'<span class="place">{position}º de {total} na fila</span>' if position else ""
+    place = f" {position}º de {total} na fila." if position else ""
+    kind = describe(persona)
+    debt = f"Deve {brl(persona.amount)}, {_plural(persona.days_late, 'dia')} em atraso."
     return (
         f'<li><a href="/app/chat/cliente/{html.escape(persona.invoice_id)}">'
-        f'<span class="who">{html.escape(persona.customer_id[:12])}…</span>'
-        f'<span class="kind">{html.escape(describe(persona))}</span>'
-        f'<span class="debt"><b>{html.escape(brl(persona.amount))}</b> · '
-        f"{_plural(persona.days_late, 'dia')} em atraso</span>"
-        f"{place}"
-        "</a></li>"
+        f"Cliente {html.escape(persona.customer_id[:12])}…</a>"
+        f"<p>{html.escape(kind[:1].upper() + kind[1:])}. {html.escape(debt)}"
+        f"{html.escape(place)}</p></li>"
     )
 
 
@@ -232,7 +231,8 @@ VISITOR_PROMPTS = (
 
 def _prompts(prompts: tuple[str, ...]) -> str:
     return "".join(
-        f'<button type="button" class="chip" data-prompt>{html.escape(p)}</button>' for p in prompts
+        f'<li><button type="button" class="chip" data-prompt>{html.escape(p)}</button></li>'
+        for p in prompts
     )
 
 

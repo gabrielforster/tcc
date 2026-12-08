@@ -62,7 +62,7 @@ def create_landing_router(chat_enabled: bool, call_enabled: bool = True) -> APIR
 
     @router.get("/", response_class=HTMLResponse)
     def landing() -> HTMLResponse:
-        html = pages.render("landing.html", code_n="03" if chat_enabled else "02")
+        html = pages.render("landing.html")
         return HTMLResponse(_sections(html, chat_enabled, call_enabled))
 
     @router.get("/app", response_class=HTMLResponse)

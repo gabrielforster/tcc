@@ -147,7 +147,7 @@ def test_the_picker_offers_queue_customers_and_an_anonymous_visitor(client):
     assert len(picks) == persona_module.FEATURED and len(set(picks)) == len(picks)
     queue = {e["invoice_id"] for e in client.get("/queue").json()["entries"]}
     assert set(picks) <= queue, "the same customers the queue shows"
-    assert "º de " in page and "na fila" in page
+    assert re.search(r"\d+º de \d+ na fila", page)
     assert 'href="/app/chat/visitante"' in page
 
 
@@ -165,7 +165,7 @@ def test_the_picker_works_before_any_model_is_published(channel):
         http.cookies.set(ACK_COOKIE, "1")
         page = http.get("/app/chat")
     assert page.status_code == 200 and "/app/chat/cliente/inv_" in page.text
-    assert "na fila" not in page.text
+    assert not re.search(r"\d+º de \d+ na fila", page.text)
 
 
 def test_the_conversation_offers_ready_messages(client, invoice_id):

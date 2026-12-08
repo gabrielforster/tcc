@@ -13,35 +13,35 @@ body {
   flex-direction: column;
 }
 .bar {
-  width: 100%;
+  border-bottom: 4px solid var(--brand);
+}
+.bar > div {
   max-width: 720px;
   margin: 0 auto;
-  padding: 10px 16px;
+  padding: 8px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  border-bottom: 1px solid var(--rule);
 }
-.bar a {
-  font-size: 0.92rem;
-  text-decoration: none;
-  min-height: 36px;
+.bar a,
+.link-button {
+  min-height: 40px;
   display: inline-flex;
   align-items: center;
+  font-size: 0.95rem;
 }
 .bar strong {
-  font-family: var(--serif);
-  font-size: 1.05rem;
+  color: var(--brand);
 }
 .link-button {
   background: none;
   border: 0;
   padding: 0;
-  min-height: 36px;
   font: inherit;
-  font-size: 0.92rem;
   color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
   cursor: pointer;
 }
 
@@ -53,8 +53,8 @@ body {
   padding: 16px 16px 8px;
 }
 .persona {
-  font-size: 0.9rem;
-  margin-bottom: 16px;
+  margin-bottom: 20px;
+  border-left: 4px solid var(--accent);
 }
 .persona p {
   margin: 0;
@@ -64,7 +64,7 @@ body {
 }
 .persona .extra {
   margin-top: 6px;
-  color: var(--ink-soft);
+  font-size: 0.92rem;
 }
 
 .thread {
@@ -73,10 +73,10 @@ body {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
 }
 .msg {
-  max-width: 88%;
+  max-width: 90%;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -89,54 +89,41 @@ body {
   align-items: flex-end;
 }
 .who {
-  font-size: 0.75rem;
+  font-size: 0.8rem;
+  font-weight: 700;
   color: var(--ink-soft);
 }
 .bubble {
-  padding: 10px 14px;
-  border-radius: 14px;
+  padding: 10px 12px;
   white-space: pre-line;
   overflow-wrap: anywhere;
-  line-height: 1.5;
+  line-height: 1.45;
+  border-radius: 3px;
 }
 .agent .bubble {
   background: var(--paper-raised);
-  border: 1px solid var(--rule);
-  border-top-left-radius: 4px;
 }
 .customer .bubble {
-  background: var(--accent);
-  color: var(--accent-ink);
-  border-top-right-radius: 4px;
+  background: var(--accent-soft);
 }
 .typing .bubble {
   color: var(--ink-soft);
-}
-.typing .bubble::after {
-  content: "…";
-  animation: blink 1s steps(2) infinite;
-}
-@keyframes blink {
-  50% {
-    opacity: 0.2;
-  }
+  font-style: italic;
 }
 
 .meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   color: var(--ink-soft);
 }
 .refs {
   width: 100%;
-  font-size: 0.85rem;
+  font-size: 0.9rem;
 }
 .refs summary {
   cursor: pointer;
   color: var(--accent);
-  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
   min-height: 32px;
   display: inline-flex;
   align-items: center;
@@ -145,43 +132,33 @@ body {
   list-style: none;
   margin: 4px 0 0;
   padding: 0;
-  display: grid;
-  gap: 8px;
 }
 .refs li {
-  border-left: 3px solid var(--accent);
-  background: var(--paper-raised);
-  border-radius: 0 var(--radius) var(--radius) 0;
-  padding: 8px 12px;
+  border-left: 4px solid var(--rule);
+  padding: 2px 0 2px 12px;
+  margin: 10px 0;
 }
 .refs .doc {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  font-weight: 600;
+  font-weight: 700;
 }
 .refs .score {
   font-weight: 400;
   color: var(--ink-soft);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 .refs blockquote {
   margin: 4px 0 0;
   white-space: pre-line;
-  color: var(--ink-soft);
 }
 
 .system {
-  align-self: center;
-  max-width: 100%;
-  font-size: 0.85rem;
-  text-align: center;
-  color: var(--ink-soft);
-  padding: 4px 8px;
+  align-self: stretch;
+  font-size: 0.9rem;
+  padding: 8px 12px;
+  border-left: 4px solid var(--ink-soft);
+  background: var(--paper-raised);
 }
 .system.warn {
-  color: var(--danger);
+  border-left-color: var(--danger);
 }
 .system .button {
   margin-top: 8px;
@@ -193,59 +170,77 @@ body {
   z-index: 4;
   background: var(--paper);
   border-top: 1px solid var(--rule);
-  padding: 8px 0 calc(10px + env(safe-area-inset-bottom));
+  padding: 6px 0 calc(10px + env(safe-area-inset-bottom));
 }
 .composer > * {
   max-width: 720px;
   margin-left: auto;
   margin-right: auto;
+  padding: 0 16px;
 }
-.chips {
+.ready summary {
+  cursor: pointer;
+  min-height: 36px;
   display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  padding: 2px 16px 8px;
-  scrollbar-width: none;
+  align-items: center;
+  font-size: 0.92rem;
+  font-weight: 700;
 }
-.chips::-webkit-scrollbar {
+.ready summary::-webkit-details-marker {
   display: none;
 }
-.chip {
-  flex: none;
-  min-height: 36px;
-  padding: 6px 12px;
-  border: 1px solid var(--rule);
-  border-radius: 99px;
-  background: var(--paper-raised);
-  color: var(--ink);
-  font: inherit;
-  font-size: 0.88rem;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.chip:hover:not([disabled]) {
-  border-color: var(--accent);
+.ready summary::before {
+  content: "+";
+  width: 1.2em;
+  font-weight: 700;
   color: var(--accent);
 }
+.ready[open] summary::before {
+  content: "−";
+}
+.ready ul {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  max-height: 24vh;
+  overflow-y: auto;
+  border-top: 1px solid var(--rule);
+}
+.ready li {
+  border-bottom: 1px solid var(--rule);
+}
+.chip {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
 .chip[disabled] {
-  opacity: 0.5;
+  color: var(--ink-soft);
   cursor: default;
 }
 .compose {
   display: flex;
   align-items: flex-end;
   gap: 8px;
-  padding: 0 16px;
 }
 .compose textarea {
   flex: 1;
   min-height: 44px;
   max-height: 140px;
   resize: none;
-  padding: 10px 14px;
-  border: 1px solid var(--rule);
-  border-radius: 22px;
-  background: var(--paper-raised);
+  padding: 9px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--paper);
   color: var(--ink);
   font: inherit;
   /* 16px stops iOS from zooming into the field. */
@@ -253,23 +248,20 @@ body {
   line-height: 1.4;
 }
 .compose textarea:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-.compose .button {
-  min-width: 44px;
-  border-radius: 22px;
+  outline: 3px solid var(--focus);
+  outline-offset: 0;
+  box-shadow: inset 0 0 0 2px var(--ink);
 }
 </style>
 </head>
 <body>
 <a class="skip" href="#mensagem">Pular para a mensagem</a>
 {{banner}}
-<header class="bar">
-  <a href="/app/chat">← Clientes</a>
+<header class="bar"><div>
+  <a href="/app/chat">← Trocar de cliente</a>
   <strong>Atendimento</strong>
   <button type="button" class="link-button" id="recomecar">Recomeçar</button>
-</header>
+</div></header>
 
 <main class="chat" id="chat" data-token="{{token}}">
   {{persona}}
@@ -277,7 +269,10 @@ body {
 </main>
 
 <footer class="composer">
-  <div class="chips" id="chips" aria-label="Mensagens prontas">{{prompts}}</div>
+  <details class="ready" id="prontas" open>
+    <summary>Mensagens prontas</summary>
+    <ul>{{prompts}}</ul>
+  </details>
   <form class="compose" id="form">
     <label class="visually-hidden" for="mensagem">Mensagem</label>
     <textarea id="mensagem" rows="1" maxlength="4000" placeholder="Escreva como o cliente…" autocomplete="off" disabled></textarea>
@@ -377,14 +372,14 @@ function sourcesPanel(sources) {
           "div",
           { className: "doc" },
           el("span", { textContent: documentTitle(source) }),
-          el("span", { className: "score", textContent: "similaridade " + source.score.toFixed(2).replace(".", ",") }),
+          el("span", { className: "score", textContent: " · similaridade " + source.score.toFixed(2).replace(".", ",") }),
         ),
         el("blockquote", { textContent: plain(source.text) }),
       ),
     );
   }
   const word = sources.length === 1 ? "fonte" : "fontes";
-  return el("details", { className: "refs" }, el("summary", { textContent: `Ver ${sources.length} ${word}` }), list);
+  return el("details", { className: "refs" }, el("summary", { textContent: `Ver as ${sources.length} ${word}` }), list);
 }
 
 function message(role, text, { label = null, reply = null } = {}) {
@@ -393,10 +388,10 @@ function message(role, text, { label = null, reply = null } = {}) {
   item.append(el("div", { className: "bubble", textContent: text }));
   if (reply) {
     const meta = [];
-    if (reply.intent) meta.push(INTENTS[reply.intent] || reply.intent);
+    if (reply.intent) meta.push("Entendida como " + (INTENTS[reply.intent] || reply.intent));
     if (reply.responder) meta.push(RESPONDERS[reply.responder] || reply.responder);
     if (reply.latency_ms) meta.push(Math.round(reply.latency_ms) + " ms");
-    if (meta.length) item.append(el("div", { className: "meta" }, ...meta.map((m) => el("span", { textContent: m }))));
+    if (meta.length) item.append(el("div", { className: "meta", textContent: meta.join(" · ") }));
     if (reply.sources && reply.sources.length) item.append(sourcesPanel(reply.sources));
   }
   thread.append(item);
@@ -431,7 +426,7 @@ async function start() {
     loading.remove();
     transcript.turns.forEach((turn, index) => {
       if (turn.role !== "agent") return;
-      message("agent", turn.text, { label: index === 0 ? "Atendimento automático" : "Contato proativo do agente" });
+      message("agent", turn.text, { label: index === 0 ? "Atendimento" : "Atendimento · contato proativo" });
     });
     setBusy(false);
     if (window.matchMedia("(min-width: 720px)").matches) input.focus();
@@ -451,11 +446,12 @@ function end(text) {
 async function send(text) {
   text = text.trim();
   if (!text || busy || ended || !sessionId) return;
-  message("customer", text);
+  message("customer", text, { label: "Você" });
+  document.getElementById("prontas").open = false;
   input.value = "";
   grow();
   setBusy(true);
-  const typing = message("agent typing", "Escrevendo");
+  const typing = message("agent typing", "Escrevendo…", { label: "Atendimento" });
   try {
     const reply = await api(`/chat/sessions/${encodeURIComponent(sessionId)}/messages`, {
       method: "POST",
@@ -463,7 +459,7 @@ async function send(text) {
     });
     typing.remove();
     const shown = reply.sources && reply.sources.length ? reply.text.replace(/\n*\s*fontes?\s*:.*$/gim, "").trim() : reply.text;
-    message("agent", plain(shown), { reply });
+    message("agent", plain(shown), { label: "Atendimento", reply });
     setBusy(false);
     if (reply.opted_out) system("Pedido de não contato registrado: o agente proativo não escreve mais para este cliente.");
     if (reply.escalated) end("A conversa foi encaminhada para uma pessoa da equipe e está encerrada aqui.");
