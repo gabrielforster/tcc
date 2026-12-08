@@ -81,6 +81,7 @@ trust the `production` environment, which only `master` may use.
 
 [`deploy/deploy.sh`](../deploy/deploy.sh) then does the work on the host: renders `.env` from
 SSM `/tcc/prod/*`, pulls the image, builds Caddy (cached), runs the one-shot `migrate`,
+trains and publishes both models if S3 has none yet (the first deploy, a few minutes),
 `up -d --wait`, and fails unless the API reports the requested version. The command may run
 for 30 minutes on the host; the job gives up after 40.
 

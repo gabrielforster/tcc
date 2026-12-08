@@ -70,6 +70,21 @@ compose build --quiet caddy
 log "migrating and seeding"
 compose run --rm migrate
 
+# The API serves the published models from S3 and never trains them. A fresh bucket has none,
+# so the first deploy builds them from the seeded synthetic data (minutes, once).
+# DIR_DOCS: the model reports are written there, and /app/docs is not the app user's.
+log "models"
+has_models='from collection.api.app import TASKS, load_published as l; raise SystemExit(set(l().bundles) < set(TASKS))'
+if compose run --rm --no-deps -T migrate python -c "$has_models"; then
+  echo "both models are published"
+else
+  echo "no published models: running the pipeline and training"
+  compose run --rm -T -e COLLECTION_TENANT=desenvolvimento -e DIR_DOCS=/tmp/docs migrate \
+    sh -c 'collection pipeline && collection train'
+  # A running API loaded "no models" at startup and does not look again; `up` starts it anew.
+  compose stop api
+fi
+
 log "starting the stack"
 compose up -d --remove-orphans --wait --wait-timeout 600
 
