@@ -40,8 +40,9 @@ _INVOICE = {
     "fatura": {
         "type": "string",
         "description": (
-            "Número da fatura (pode ser o início dele). Omita quando o cliente tiver uma só "
-            "fatura vencida; sem ele, vale a fatura mais atrasada."
+            "Número da fatura (pode ser o início dele). Omita quando o cliente falar da fatura "
+            "do contato desta conversa (`fatura_do_contato` em consultar_pendencias); sem "
+            "contato, omitido vale a fatura mais atrasada."
         ),
     }
 }
@@ -190,6 +191,8 @@ def _plan_facts(plan: Plan) -> dict[str, Any]:
 @dataclass
 class Toolbox:
     account: Account | None
+    # The invoice the proactive contact that opened this conversation was about.
+    contact_invoice: str | None = None
     today: date = field(default_factory=date.today)
     # Agreements recorded earlier in the conversation, by invoice.
     agreements: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -226,7 +229,7 @@ class Toolbox:
         return self.account
 
     def _debt(self, fatura: str | None) -> Debt:
-        return self._account().debt(fatura)
+        return self._account().debt(fatura, contact=self.contact_invoice)
 
     def _payment_date(self, value: str) -> date:
         day = date.fromisoformat(value)
@@ -247,6 +250,8 @@ class Toolbox:
             "faturas": [_debt_facts(debt) for debt in account.debts],
             "total_vencido_atualizado": brl(sum(debt.updated for debt in overdue)),
         }
+        if any(debt.invoice_id == self.contact_invoice for debt in account.debts):
+            facts["fatura_do_contato"] = self.contact_invoice
         if self.agreements:
             facts["acordos_registrados"] = list(self.agreements.values())
         return facts

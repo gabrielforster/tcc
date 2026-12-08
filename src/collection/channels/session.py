@@ -120,6 +120,8 @@ class Session:
     transcript: list[Turn] = field(default_factory=list)
     escalated: bool = False
     greeting_delivery_id: str | None = None
+    # The invoice of the proactive contact delivered into this conversation, if any.
+    contact_invoice: str | None = None
     _hits: deque[float] = field(default_factory=deque, repr=False)
 
     @property

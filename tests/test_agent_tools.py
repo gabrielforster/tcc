@@ -235,3 +235,51 @@ def test_after_an_agreement_the_boleto_is_the_agreements_first_payment(index):
     produced = responsive.handle(message("me manda o boleto"))
     assert produced[0].type is EventType.SECOND_COPY_REQUESTED
     assert produced[0].payload["valor"] == "R$ 342,66"
+
+
+# The screenshot of 08/12: a contact about R$ 1.296,94 (1 day late) answered with the cash
+# price of the customer's other invoice, R$ 165,37 at 5 days late, the most overdue one.
+CONTACTED = Debt("inv_contacted", 1296.94, TODAY - timedelta(days=1), 1)
+OLDER = Debt("inv_older", 165.37, TODAY - timedelta(days=5), 5)
+
+
+def test_an_unnamed_invoice_is_the_one_the_contact_was_about():
+    account = book(CONTACTED, OLDER).lookup("cus_1")
+    assert account.debt(None).invoice_id == "inv_older", "no contact: the most overdue"
+    assert account.debt(None, contact="inv_contacted").invoice_id == "inv_contacted"
+    assert account.debt("inv_older", contact="inv_contacted").invoice_id == "inv_older"
+    assert account.debt(None, contact="inv_paid").invoice_id == "inv_older", "no longer open"
+
+
+def test_the_account_summary_names_the_contacts_invoice():
+    toolbox = Toolbox(
+        account=book(CONTACTED, OLDER).lookup("cus_1"), contact_invoice="inv_contacted"
+    )
+    facts = json.loads(toolbox.call("consultar_pendencias", {}))
+    assert facts["fatura_do_contato"] == "inv_contacted"
+    alone = Toolbox(account=book(CONTACTED, OLDER).lookup("cus_1"))
+    assert "fatura_do_contato" not in json.loads(alone.call("consultar_pendencias", {}))
+
+
+def test_the_chat_quotes_the_invoice_its_proactive_contact_was_about(index):
+    from collection.channels.session import issue_token
+
+    client = ScriptedClient(
+        replies=[calls(("simular_pagamento_a_vista", {})), "Sim, há desconto à vista."]
+    )
+    channel = ChatChannel(
+        retriever=index, responder=ToolResponder(client=client), accounts=book(CONTACTED, OLDER)
+    )
+    channel.seed(
+        Event(
+            type=EventType.CONTACT_SCHEDULED,
+            customer_id="cus_1",
+            invoice_id="inv_contacted",
+            payload={"channel": "chat", "message": "Consta em aberto o valor de R$ 1.296,94."},
+        )
+    )
+    session, _ = channel.open(issue_token("cus_1"))
+    channel.send(session.session_id, "Tem desconto para pagar à vista?")
+
+    ((_, result),) = client.conversations[-1][-1]["results"]
+    assert json.loads(result)["fatura"] == "inv_contacted"

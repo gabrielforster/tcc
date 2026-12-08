@@ -190,6 +190,7 @@ class ResponsiveAgent(Agent):
         customer_id: str = "anonymous",
         history: Conversation | None = None,
         max_words: int | None = None,
+        contact_invoice: str | None = None,
     ) -> Reply:
         started = self.clock()
         classification = resolve_intent(
@@ -202,7 +203,7 @@ class ResponsiveAgent(Agent):
 
         if self.responder.uses_tools:
             return self._answer_with_tools(
-                message, classification, customer_id, history, started, max_words
+                message, classification, customer_id, history, started, max_words, contact_invoice
             )
 
         reason = self._escalation_reason(classification, customer_id)
@@ -254,6 +255,7 @@ class ResponsiveAgent(Agent):
         history: Conversation | None,
         started: float,
         max_words: int | None,
+        contact_invoice: str | None = None,
     ) -> Reply:
         def reply(answer: Answer, reason: str | None, **extra: object) -> Reply:
             return Reply(
@@ -276,7 +278,11 @@ class ResponsiveAgent(Agent):
         queries = self.rewriter.queries(message, history)
         passages = self._retrieve(queries)
         account = self.accounts.lookup(customer_id) if self.accounts is not None else None
-        toolbox = Toolbox(account=account, agreements=self._agreements.setdefault(customer_id, {}))
+        toolbox = Toolbox(
+            account=account,
+            contact_invoice=contact_invoice,
+            agreements=self._agreements.setdefault(customer_id, {}),
+        )
         answer = self._respond(
             message, classification.intent, passages, history, max_words, toolbox
         )
@@ -420,6 +426,7 @@ class ResponsiveAgent(Agent):
             customer_id=event.customer_id,
             history=history if isinstance(history, Conversation) else None,
             max_words=max_words,
+            contact_invoice=event.payload.get("contact_invoice"),
         )
 
         opted_out = any(a.type is EventType.OPT_OUT_REQUESTED for a in reply.actions)
