@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#ffffff">
 <title>Conversa · Cobrança assistida</title>
 <style>
 {{site_css}}
@@ -11,60 +12,117 @@ body {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
+  background: var(--sunk);
 }
+
+/* The app bar: who you are speaking as. */
 .bar {
-  border-bottom: 4px solid var(--brand);
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--paper-raised);
+  border-bottom: 1px solid var(--rule);
 }
 .bar > div {
-  max-width: 720px;
+  max-width: 760px;
   margin: 0 auto;
-  padding: 8px 16px;
+  padding: 8px 12px;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+.icon {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+.icon:hover {
+  background: var(--sunk);
+  color: var(--ink);
+}
+.icon svg {
+  width: 22px;
+  height: 22px;
+}
+.id {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
+  min-width: 0;
 }
-.bar a,
-.link-button {
-  min-height: 40px;
-  display: inline-flex;
-  align-items: center;
-  font-size: 0.95rem;
-}
-.bar strong {
+.avatar {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft);
   color: var(--brand);
+  font-family: var(--mono);
+  font-weight: 500;
+  font-size: 0.82rem;
 }
-.link-button {
-  background: none;
-  border: 0;
-  padding: 0;
-  font: inherit;
-  color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
+.id > span:last-child {
+  min-width: 0;
+}
+.id b {
+  display: block;
+  font-family: var(--mono);
+  font-weight: 500;
+  font-size: 0.95rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.id small {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.id small .late {
+  color: var(--late);
 }
 
 .chat {
   flex: 1;
   width: 100%;
-  max-width: 720px;
+  max-width: 760px;
   margin: 0 auto;
-  padding: 16px 16px 8px;
+  padding: 14px 12px 8px;
 }
 .persona {
-  margin-bottom: 20px;
-  border-left: 4px solid var(--accent);
+  max-width: 34em;
+  margin: 0 auto 16px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--paper-raised);
+  box-shadow: var(--shadow);
+  font-size: 0.86rem;
+  color: var(--ink-soft);
 }
 .persona p {
   margin: 0;
 }
+.persona strong {
+  color: var(--ink);
+}
+/* The app bar already carries the figures. */
 .persona .facts {
-  margin-top: 2px;
+  display: none;
 }
 .persona .extra {
-  margin-top: 6px;
-  font-size: 0.92rem;
+  margin-top: 4px;
 }
 
 .thread {
@@ -73,13 +131,13 @@ body {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 6px;
 }
 .msg {
-  max-width: 90%;
+  max-width: min(86%, 34em);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 .msg.agent {
   align-self: flex-start;
@@ -88,140 +146,180 @@ body {
   align-self: flex-end;
   align-items: flex-end;
 }
+.msg + .msg.customer,
+.msg.customer + .msg {
+  margin-top: 8px;
+}
 .who {
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: var(--ink-soft);
+  margin: 0 4px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--brand);
 }
 .bubble {
-  padding: 10px 12px;
-  white-space: pre-line;
+  padding: 8px 12px 6px;
+  border-radius: 14px;
+  box-shadow: 0 1px 1px rgb(12 26 35 / 0.08);
   overflow-wrap: anywhere;
   line-height: 1.45;
-  border-radius: 3px;
+}
+.bubble .text {
+  white-space: pre-line;
 }
 .agent .bubble {
   background: var(--paper-raised);
+  border-top-left-radius: 4px;
 }
 .customer .bubble {
-  background: var(--accent-soft);
+  background: #d8e8f1;
+  border-top-right-radius: 4px;
 }
-.typing .bubble {
+.time {
+  float: right;
+  margin: 6px 0 -2px 10px;
+  font-family: var(--mono);
+  font-size: 0.68rem;
   color: var(--ink-soft);
-  font-style: italic;
+}
+.typing .text {
+  color: var(--ink-soft);
 }
 
-.meta {
-  font-size: 0.8rem;
-  color: var(--ink-soft);
-}
+/* What grounded the reply, inside the bubble it grounded. */
 .refs {
-  width: 100%;
-  font-size: 0.9rem;
+  clear: both;
+  margin-top: 8px;
+  padding-top: 4px;
+  border-top: 1px dashed var(--rule-strong);
+  font-size: 0.84rem;
 }
 .refs summary {
   cursor: pointer;
-  color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  min-height: 32px;
-  display: inline-flex;
+  list-style: none;
+  display: flex;
   align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--accent);
+}
+.refs summary::-webkit-details-marker {
+  display: none;
+}
+.refs summary::before {
+  /* The same folded page as the brand mark: a document. */
+  content: "";
+  width: 10px;
+  height: 12px;
+  flex: none;
+  border-radius: 1px;
+  background:
+    linear-gradient(225deg, var(--paper-raised) 0 3px, transparent 3px),
+    currentColor;
+}
+.refs[open] summary {
+  color: var(--ink);
 }
 .refs ol {
   list-style: none;
-  margin: 4px 0 0;
+  margin: 4px 0 2px;
   padding: 0;
+  display: grid;
+  gap: 8px;
 }
 .refs li {
-  border-left: 4px solid var(--rule);
-  padding: 2px 0 2px 12px;
-  margin: 10px 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--paper);
+  border-left: 3px solid var(--brand);
 }
 .refs .doc {
-  font-weight: 700;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 0.8rem;
 }
 .refs .score {
+  font-family: var(--mono);
   font-weight: 400;
   color: var(--ink-soft);
+  white-space: nowrap;
 }
 .refs blockquote {
   margin: 4px 0 0;
+  max-height: 11em;
+  overflow-y: auto;
   white-space: pre-line;
+  color: var(--ink-soft);
+}
+.meta {
+  margin: 0 4px;
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  color: var(--ink-soft);
 }
 
 .system {
-  align-self: stretch;
-  font-size: 0.9rem;
-  padding: 8px 12px;
-  border-left: 4px solid var(--ink-soft);
-  background: var(--paper-raised);
+  align-self: center;
+  max-width: 30em;
+  margin: 8px 0;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--paper);
+  font-size: 0.82rem;
+  text-align: center;
+  color: var(--ink-soft);
 }
 .system.warn {
-  border-left-color: var(--danger);
+  background: var(--late-soft);
+  color: var(--late);
 }
 .system .button {
   margin-top: 8px;
+  min-height: 38px;
 }
 
 .composer {
   position: sticky;
   bottom: 0;
   z-index: 4;
-  background: var(--paper);
+  background: var(--paper-raised);
   border-top: 1px solid var(--rule);
-  padding: 6px 0 calc(10px + env(safe-area-inset-bottom));
+  padding: 8px 0 calc(8px + env(safe-area-inset-bottom));
 }
 .composer > * {
-  max-width: 720px;
+  max-width: 760px;
   margin-left: auto;
   margin-right: auto;
-  padding: 0 16px;
 }
-.ready summary {
-  cursor: pointer;
-  min-height: 36px;
+.chips {
   display: flex;
-  align-items: center;
-  font-size: 0.92rem;
-  font-weight: 700;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 0 12px 8px;
+  scrollbar-width: none;
 }
-.ready summary::-webkit-details-marker {
+.chips::-webkit-scrollbar {
   display: none;
 }
-.ready summary::before {
-  content: "+";
-  width: 1.2em;
-  font-weight: 700;
-  color: var(--accent);
-}
-.ready[open] summary::before {
-  content: "−";
-}
-.ready ul {
-  list-style: none;
-  margin: 0 0 8px;
-  padding: 0;
-  max-height: 24vh;
-  overflow-y: auto;
-  border-top: 1px solid var(--rule);
-}
-.ready li {
-  border-bottom: 1px solid var(--rule);
-}
 .chip {
-  display: block;
-  width: 100%;
-  min-height: 36px;
-  padding: 6px 0;
-  border: 0;
-  background: none;
+  flex: none;
+  min-height: 34px;
+  padding: 5px 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 8px;
+  background: var(--paper-raised);
   color: var(--accent);
   font: inherit;
-  text-align: left;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  font-size: 0.86rem;
   cursor: pointer;
+  white-space: nowrap;
+}
+.chip:hover:not([disabled]) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 .chip[disabled] {
   color: var(--ink-soft);
@@ -231,15 +329,16 @@ body {
   display: flex;
   align-items: flex-end;
   gap: 8px;
+  padding: 0 12px;
 }
 .compose textarea {
   flex: 1;
   min-height: 44px;
   max-height: 140px;
   resize: none;
-  padding: 9px 10px;
-  border: 2px solid var(--ink);
-  border-radius: 0;
+  padding: 10px 16px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 22px;
   background: var(--paper);
   color: var(--ink);
   font: inherit;
@@ -248,9 +347,32 @@ body {
   line-height: 1.4;
 }
 .compose textarea:focus {
-  outline: 3px solid var(--focus);
-  outline-offset: 0;
-  box-shadow: inset 0 0 0 2px var(--ink);
+  outline: none;
+  border-color: var(--accent);
+  background: var(--paper-raised);
+}
+.send {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: var(--accent-ink);
+  cursor: pointer;
+}
+.send:hover:not([disabled]) {
+  background: var(--accent-strong);
+}
+.send[disabled] {
+  opacity: 0.4;
+  cursor: default;
+}
+.send svg {
+  width: 20px;
+  height: 20px;
 }
 </style>
 </head>
@@ -258,9 +380,13 @@ body {
 <a class="skip" href="#mensagem">Pular para a mensagem</a>
 {{banner}}
 <header class="bar"><div>
-  <a href="/app/chat">← Trocar de cliente</a>
-  <strong>Atendimento</strong>
-  <button type="button" class="link-button" id="recomecar">Recomeçar</button>
+  <a class="icon" href="/app/chat" aria-label="Trocar de cliente">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+  </a>
+  {{identity}}
+  <button type="button" class="icon" id="recomecar" aria-label="Recomeçar a conversa" title="Recomeçar">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+  </button>
 </div></header>
 
 <main class="chat" id="chat" data-token="{{token}}">
@@ -269,14 +395,13 @@ body {
 </main>
 
 <footer class="composer">
-  <details class="ready" id="prontas" open>
-    <summary>Mensagens prontas</summary>
-    <ul>{{prompts}}</ul>
-  </details>
+  <div class="chips" id="prontas" aria-label="Mensagens prontas">{{prompts}}</div>
   <form class="compose" id="form">
     <label class="visually-hidden" for="mensagem">Mensagem</label>
-    <textarea id="mensagem" rows="1" maxlength="4000" placeholder="Escreva como o cliente…" autocomplete="off" disabled></textarea>
-    <button class="button primary" type="submit" id="enviar" disabled aria-label="Enviar">Enviar</button>
+    <textarea id="mensagem" rows="1" maxlength="4000" placeholder="Mensagem" autocomplete="off" disabled></textarea>
+    <button class="send" type="submit" id="enviar" disabled aria-label="Enviar">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.4 20.4l17.45-7.48a1 1 0 0 0 0-1.84L3.4 3.6a.99.99 0 0 0-1.39.91L2 9.12c0 .5.37.93.87.99L17 12 2.87 13.88c-.5.07-.87.5-.87 1l.01 4.61c0 .71.73 1.2 1.39.91z"/></svg>
+    </button>
   </form>
 </footer>
 
@@ -303,8 +428,8 @@ const INTENTS = {
 };
 const RESPONDERS = {
   template: "montada dos trechos",
-  llm: "escrita pelo modelo de linguagem",
-  agent: "escrita pelo modelo de linguagem",
+  llm: "escrita pelo LLM",
+  agent: "escrita pelo LLM",
 };
 const DOCUMENTS = {
   "faq.md": "Perguntas frequentes",
@@ -324,6 +449,10 @@ function el(tag, props = {}, ...children) {
 
 function toBottom() {
   window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+}
+
+function now() {
+  return new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 }
 
 function setBusy(value) {
@@ -372,27 +501,34 @@ function sourcesPanel(sources) {
           "div",
           { className: "doc" },
           el("span", { textContent: documentTitle(source) }),
-          el("span", { className: "score", textContent: " · similaridade " + source.score.toFixed(2).replace(".", ",") }),
+          el("span", { className: "score", title: "similaridade com a pergunta", textContent: source.score.toFixed(2).replace(".", ",") }),
         ),
         el("blockquote", { textContent: plain(source.text) }),
       ),
     );
   }
+  const names = [...new Set(sources.map((s) => DOCUMENTS[s.document] || s.document))].join(", ");
   const word = sources.length === 1 ? "fonte" : "fontes";
-  return el("details", { className: "refs" }, el("summary", { textContent: `Ver as ${sources.length} ${word}` }), list);
+  return el("details", { className: "refs" }, el("summary", { textContent: `${sources.length} ${word} · ${names}` }), list);
 }
 
 function message(role, text, { label = null, reply = null } = {}) {
   const item = el("li", { className: "msg " + role });
   if (label) item.append(el("span", { className: "who", textContent: label }));
-  item.append(el("div", { className: "bubble", textContent: text }));
+  const bubble = el(
+    "div",
+    { className: "bubble" },
+    el("span", { className: "text", textContent: text }),
+    el("span", { className: "time", textContent: now() }),
+  );
+  item.append(bubble);
   if (reply) {
+    if (reply.sources && reply.sources.length) bubble.append(sourcesPanel(reply.sources));
     const meta = [];
-    if (reply.intent) meta.push("Entendida como " + (INTENTS[reply.intent] || reply.intent));
+    if (reply.intent) meta.push(INTENTS[reply.intent] || reply.intent);
     if (reply.responder) meta.push(RESPONDERS[reply.responder] || reply.responder);
     if (reply.latency_ms) meta.push(Math.round(reply.latency_ms) + " ms");
     if (meta.length) item.append(el("div", { className: "meta", textContent: meta.join(" · ") }));
-    if (reply.sources && reply.sources.length) item.append(sourcesPanel(reply.sources));
   }
   thread.append(item);
   toBottom();
@@ -446,12 +582,11 @@ function end(text) {
 async function send(text) {
   text = text.trim();
   if (!text || busy || ended || !sessionId) return;
-  message("customer", text, { label: "Você" });
-  document.getElementById("prontas").open = false;
+  message("customer", text);
   input.value = "";
   grow();
   setBusy(true);
-  const typing = message("agent typing", "Escrevendo…", { label: "Atendimento" });
+  const typing = message("agent typing", "digitando…", { label: "Atendimento" });
   try {
     const reply = await api(`/chat/sessions/${encodeURIComponent(sessionId)}/messages`, {
       method: "POST",
@@ -462,7 +597,7 @@ async function send(text) {
     message("agent", plain(shown), { label: "Atendimento", reply });
     setBusy(false);
     if (reply.opted_out) system("Pedido de não contato registrado: o agente proativo não escreve mais para este cliente.");
-    if (reply.escalated) end("A conversa foi encaminhada para uma pessoa da equipe e está encerrada aqui.");
+    if (reply.escalated) end("Encaminhada para uma pessoa da equipe. A conversa automática termina aqui.");
   } catch (error) {
     typing.remove();
     setBusy(false);

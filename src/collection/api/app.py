@@ -153,7 +153,9 @@ def create_app(
         app.include_router(create_router(chat))
     app.include_router(
         create_landing_router(
-            chat_enabled=settings.chat_enabled, call_enabled=settings.call_enabled
+            chat_enabled=settings.chat_enabled,
+            call_enabled=settings.call_enabled,
+            registry=registry,
         )
     )
     app.include_router(create_queue_router(registry))

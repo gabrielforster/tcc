@@ -293,3 +293,26 @@ def test_with_the_chat_but_no_call_only_the_chat_is_offered(chat_without_call):
     chat_without_call.cookies.clear()
     notice = chat_without_call.get("/app").text
     assert "gravada e transcrita" not in notice and "No chat as respostas" in notice
+
+
+def test_the_fonts_are_served_and_nothing_else_is(client):
+    font = client.get("/static/fonts/ibm-plex-sans.woff2")
+    assert font.status_code == 200 and font.headers["content-type"] == "font/woff2"
+    assert "immutable" in font.headers["cache-control"]
+    for name in ("../site.css", "landing.html", "nope.woff2"):
+        assert client.get(f"/static/fonts/{name}").status_code == 404
+
+
+def test_the_landing_page_shows_the_head_of_todays_queue(client):
+    page = client.get("/").text
+    queue = client.get("/queue").json()
+    head = page[page.index('<ol class="queue">') :]
+    assert head.count("<li>") >= 1 and f"{queue['scored']} faturas vencidas" in page
+    assert queue["entries"][0]["customer_id"][:12] in head
+
+
+def test_the_landing_page_drops_the_queue_while_no_model_is_published(index):
+    with _client(index, ModelRegistry(loader=lambda: {})) as http:
+        page = http.get("/")
+    assert page.status_code == 200
+    assert 'class="queue"' not in page.text and "{{" not in page.text

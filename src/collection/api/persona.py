@@ -198,15 +198,43 @@ def queue_positions(registry: "ModelRegistry") -> tuple[dict[str, int], int]:
     return {r.invoice_id: r.priority for r in ranking}, len(ranking)
 
 
+def initials(customer_id: str) -> str:
+    """Two characters of the pseudonym, for the avatar."""
+    return customer_id.removeprefix("cus_")[:2].upper()
+
+
 def _picker_item(persona: Persona, position: int | None, total: int) -> str:
-    place = f" {position}º de {total} na fila." if position else ""
+    place = f'<span class="place">{position}º de {total} na fila</span>' if position else ""
     kind = describe(persona)
-    debt = f"Deve {brl(persona.amount)}, {_plural(persona.days_late, 'dia')} em atraso."
     return (
         f'<li><a href="/app/chat/cliente/{html.escape(persona.invoice_id)}">'
-        f"Cliente {html.escape(persona.customer_id[:12])}…</a>"
-        f"<p>{html.escape(kind[:1].upper() + kind[1:])}. {html.escape(debt)}"
-        f"{html.escape(place)}</p></li>"
+        '<span class="avatar" aria-hidden="true">'
+        f"{html.escape(initials(persona.customer_id))}</span>"
+        f'<span class="who"><b>{html.escape(persona.customer_id[:12])}…</b>'
+        f"<small>{html.escape(kind[:1].upper() + kind[1:])}</small></span>"
+        f'<span class="owed"><b class="num">{html.escape(brl(persona.amount))}</b>'
+        f'<small class="late">{_plural(persona.days_late, "dia")} de atraso</small></span>'
+        f"{place}</a></li>"
+    )
+
+
+def identity(persona: Persona | None, place: str = "") -> str:
+    """The conversation's app bar: who the visitor is speaking as."""
+    if persona is None:
+        return (
+            '<div class="id"><span class="avatar" aria-hidden="true">?</span>'
+            "<span><b>Visitante</b><small>sem identificação</small></span></div>"
+        )
+    owed = (
+        f"{html.escape(brl(persona.amount))} · "
+        f'<span class="late">{_plural(persona.days_late, "dia")} de atraso</span>'
+    )
+    if place:
+        owed += f" · {html.escape(place)}"
+    return (
+        f'<div class="id"><span class="avatar" aria-hidden="true">'
+        f"{html.escape(initials(persona.customer_id))}</span>"
+        f"<span><b>{html.escape(persona.customer_id)}</b><small>{owed}</small></span></div>"
     )
 
 
@@ -231,8 +259,7 @@ VISITOR_PROMPTS = (
 
 def _prompts(prompts: tuple[str, ...]) -> str:
     return "".join(
-        f'<li><button type="button" class="chip" data-prompt>{html.escape(p)}</button></li>'
-        for p in prompts
+        f'<button type="button" class="chip" data-prompt>{html.escape(p)}</button>' for p in prompts
     )
 
 
@@ -324,8 +351,12 @@ def create_chat_pages(registry: "ModelRegistry", chat: "ChatService") -> APIRout
         )
         return HTMLResponse(pages.render("chat.html", customers=items))
 
-    def conversation(header: str, prompts: tuple[str, ...], token: str = "") -> HTMLResponse:
-        page = pages.render("conversa.html", persona=header, prompts=_prompts(prompts), token=token)
+    def conversation(
+        header: str, who: str, prompts: tuple[str, ...], token: str = ""
+    ) -> HTMLResponse:
+        page = pages.render(
+            "conversa.html", persona=header, identity=who, prompts=_prompts(prompts), token=token
+        )
         return HTMLResponse(page, headers={"Cache-Control": "no-store"})
 
     @router.get("/app/chat/visitante", response_class=HTMLResponse)
@@ -339,7 +370,7 @@ def create_chat_pages(registry: "ModelRegistry", chat: "ChatService") -> APIRout
             "conhecimento: política de cobrança, perguntas frequentes e tabela de "
             "parcelamento.</p></div>"
         )
-        return conversation(header, VISITOR_PROMPTS)
+        return conversation(header, identity(None), VISITOR_PROMPTS)
 
     @router.get("/app/chat/cliente/{invoice_id}", response_class=HTMLResponse)
     def chat_as(request: Request, invoice_id: str) -> Response:
@@ -360,6 +391,7 @@ def create_chat_pages(registry: "ModelRegistry", chat: "ChatService") -> APIRout
         place = f"{position}º de {total} na fila" if position else ""
         return conversation(
             notice_html(persona, "conversa", place),
+            identity(persona, f"{position}º na fila" if position else ""),
             CUSTOMER_PROMPTS,
             token=issue_token(persona.customer_id),
         )

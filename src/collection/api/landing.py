@@ -1,14 +1,25 @@
 """Landing page, disclaimer acknowledgement and the gated demo pages."""
 
+import html as markup
+from datetime import date
+from typing import TYPE_CHECKING
 from urllib.parse import parse_qs
 
-from fastapi import APIRouter, Query, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 
 from collection.api import pages
+from collection.api.ranking import InvalidBatch
 from collection.channels.outbound import SEED_DEMO_CUSTOMER
 from collection.channels.session import issue_token
 from collection.config import settings
+from collection.outreach.brief import brl
+
+if TYPE_CHECKING:
+    from collection.api.app import ModelRegistry
+
+FONTS = pages.WEB_DIR / "fonts"
+PREVIEW_ROWS = 3
 
 _CURRENT = 'aria-current="page"'
 
@@ -50,6 +61,41 @@ MODEL_PAGES: dict[str, dict[str, str]] = {
 }
 
 
+def queue_preview(registry: "ModelRegistry | None", rows: int = PREVIEW_ROWS) -> str:
+    """The head of today's queue as the landing page shows it; empty without a model."""
+    from collection.api.preview import book_ranking
+    from collection.api.queue import TASK, demo_book
+
+    if registry is None:
+        return ""
+    try:
+        ranking = book_ranking(registry.get(TASK))
+    except (HTTPException, InvalidBatch):
+        return ""
+    invoices, _ = demo_book(date.today())
+    facts = invoices.set_index("invoice_id")
+    items = []
+    for row in sorted(ranking, key=lambda r: r.priority)[:rows]:
+        amount = float(facts.at[row.invoice_id, "amount"])
+        days = int(facts.at[row.invoice_id, "days_late"])
+        share = round(row.probability * 100)
+        items.append(
+            "<li>"
+            f'<span class="rank num">{row.priority}</span>'
+            f'<span class="who">{markup.escape(str(row.customer_id)[:12])}…'
+            f"<small>{markup.escape(brl(amount))} · "
+            f'<span class="late">{days} {"dia" if days == 1 else "dias"}</span></small></span>'
+            f'<span class="p"><span class="num">{share}%</span>'
+            f'<span class="bar"><i style="width: {share}%"></i></span></span>'
+            "</li>"
+        )
+    return (
+        f'<ol class="queue">{"".join(items)}</ol>'
+        f'<p class="foot">{len(ranking)} faturas vencidas na fila de hoje, ordenadas pela chance '
+        "de pagar em 30 dias.</p>"
+    )
+
+
 def _sections(html: str, chat_enabled: bool, call_enabled: bool) -> str:
     html = pages.keep_section(html, "chat") if chat_enabled else pages.drop_section(html, "chat")
     if chat_enabled and call_enabled:
@@ -57,12 +103,27 @@ def _sections(html: str, chat_enabled: bool, call_enabled: bool) -> str:
     return pages.drop_section(html, "call")
 
 
-def create_landing_router(chat_enabled: bool, call_enabled: bool = True) -> APIRouter:
+def create_landing_router(
+    chat_enabled: bool, call_enabled: bool = True, registry: "ModelRegistry | None" = None
+) -> APIRouter:
     router = APIRouter(include_in_schema=False)
+    fonts = {path.name for path in FONTS.glob("*.woff2")}
+
+    @router.get("/static/fonts/{name}")
+    def font(name: str) -> FileResponse:
+        if name not in fonts:
+            raise HTTPException(status_code=404)
+        return FileResponse(
+            FONTS / name,
+            media_type="font/woff2",
+            headers={"Cache-Control": "public, max-age=31536000, immutable"},
+        )
 
     @router.get("/", response_class=HTMLResponse)
     def landing() -> HTMLResponse:
-        html = pages.render("landing.html")
+        preview = queue_preview(registry)
+        html = pages.render("landing.html", queue=preview)
+        html = pages.keep_section(html, "ranked") if preview else pages.drop_section(html, "ranked")
         return HTMLResponse(_sections(html, chat_enabled, call_enabled))
 
     @router.get("/app", response_class=HTMLResponse)
