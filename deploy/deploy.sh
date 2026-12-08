@@ -58,6 +58,15 @@ compose() {
 log "rendering .env from SSM ${prefix}"
 render_env
 
+# The chat falls back to quoting the retrieved passages when the provider has no key: say so.
+if grep -q "^LLM_PROVIDER='openai'" .env; then
+  echo "chat LLM: openai-compatible, $(grep '^LLM_MODEL=' .env || echo 'default model')"
+elif grep -q '^ANTHROPIC_API_KEY=' .env; then
+  echo "chat LLM: anthropic, $(grep '^LLM_MODEL=' .env || echo 'default model')"
+else
+  echo "WARNING: no ANTHROPIC_API_KEY in SSM: the chat will quote the retrieved passages" >&2
+fi
+
 # Docker would create missing bind-mount sources as root; Caddy is UID 10002.
 install -d -m 0700 -o 10002 -g 10002 "$data_dir/caddy"
 install -d -m 0700 "$data_dir/postgres"

@@ -176,6 +176,31 @@ After `infra/bootstrap` has been applied (see its README):
 5. **Actions must be able to run** — the account's billing lock has to be lifted; nothing
    in the workflow works around it.
 
+## Turning on the LLM
+
+The chat writes its answers with the LLM only when the provider can be reached. Without a
+key it falls back to the template responder, which quotes the top retrieved passages
+verbatim. The chat still works, so this is easy to miss. `LLM_PROVIDER` (`anthropic`) and
+`LLM_MODEL` come from Terraform (`infra/app/variables.tf`). Only the key has to be set:
+
+```sh
+printf 'ANTHROPIC_API_KEY: '; read -rs value; echo
+aws ssm put-parameter --name /tcc/prod/ANTHROPIC_API_KEY --type SecureString --value "$value" --overwrite
+```
+
+`.env` is rendered only at deploy time, so redeploy afterwards: re-run the last master run's
+`deploy` job, or dispatch the workflow with the current SHA as `image_tag`. The new `.env`
+makes compose recreate the API container. To check:
+
+- the deploy log prints `chat LLM: anthropic, LLM_MODEL='...'`, and not the warning;
+- the API log no longer prints `Chat has no LLM` at startup;
+- a chat reply's `responder` field is `agent`. `agent:fallback` means the key is set but
+  the call failed (bad key, model name, timeout); the API log has the error.
+
+To use another model, change `llm_model` in Terraform (e.g. `claude-haiku-5-5` for a
+cheaper chat) and apply. To use an OpenAI-compatible endpoint, set `llm_provider = "openai"`,
+then put `LLM_BASE_URL` and `LLM_API_KEY` in SSM.
+
 ## Rollback
 
 A rollback is a deploy of an earlier image. Images are only ever pushed after passing the

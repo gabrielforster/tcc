@@ -1,5 +1,6 @@
 """HTTP routes for the web chat channel."""
 
+import logging
 import os
 import tempfile
 from collections.abc import AsyncIterator
@@ -51,6 +52,8 @@ from collection.rag.retriever import PgVectorRetriever
 from collection.voice.audio import AudioError
 from collection.voice.transcribe import Transcriber, WhisperTranscriber
 
+logger = logging.getLogger(__name__)
+
 WEB_DIR = Path(__file__).resolve().parents[1] / "web"
 
 _STATUS = {
@@ -93,6 +96,12 @@ def _http_error(error: Exception) -> HTTPException:
 def default_responder() -> Responder:
     if llm_configured():
         return get_responder("agent")
+    # The template quotes the retrieved passages verbatim, so a missing key is easy to miss.
+    logger.warning(
+        "Chat has no LLM: LLM_PROVIDER=%s and no ANTHROPIC_API_KEY, so replies quote the "
+        "retrieved passages instead of answering",
+        settings.llm_provider,
+    )
     return get_responder("template")
 
 
