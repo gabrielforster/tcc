@@ -4,6 +4,7 @@
 `ToolResponder`: the same, but the model may call the account tools before it answers.
 """
 
+import logging
 import re
 
 from collection.agents.conversation import Conversation
@@ -23,6 +24,8 @@ from collection.llm.prompt import (
 from collection.rag.index import Retrieved
 from collection.telemetry import LLM_TOKENS, RESPONDER_FALLBACKS, describe_responder, span
 from collection.voice.speak import spoken_words
+
+logger = logging.getLogger(__name__)
 
 
 def _is_refusal(text: str) -> bool:
@@ -66,6 +69,8 @@ class LLMResponder(Responder):
                 completion = self.client.complete(system, user)
             except LLMError as error:
                 self.failures.append(str(error))
+                # The SDK error only: the prompt carries customer data.
+                logger.warning("LLM call failed, answering with the template: %s", error)
                 current.set_attribute("error.type", type(error.__cause__ or error).__name__)
                 return self._fall_back(message, intent, passages, history, max_words, "fallback")
             # Counts only: the prompt carries customer data.
@@ -181,6 +186,8 @@ class ToolResponder(LLMResponder):
                     turn = self.client.converse(system, messages, list(toolbox.tools))
                 except LLMError as error:
                     self.failures.append(str(error))
+                    # The SDK error only: the prompt carries customer data.
+                    logger.warning("LLM call failed, answering with the template: %s", error)
                     current.set_attribute("error.type", type(error.__cause__ or error).__name__)
                     return self._fall_back(
                         message, intent, passages, history, max_words, "fallback"

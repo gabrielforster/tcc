@@ -56,6 +56,14 @@ The budget alarm at US$80 is there for either.
    done
    ```
 
+   The chat's LLM key is optional and set the same way. Without it the chat quotes the
+   retrieved passages instead of answering (see `docs/deployment.md`, *Turning on the LLM*):
+
+   ```sh
+   printf 'ANTHROPIC_API_KEY: '; read -rs value; echo
+   aws ssm put-parameter --name /tcc/prod/ANTHROPIC_API_KEY --type SecureString --value "$value" --overwrite
+   ```
+
    Caveat: Terraform still *reads* these on refresh, so the values end up in the state object
    (encrypted, TLS-only bucket, readable by the CI roles only).
 
