@@ -54,7 +54,7 @@ variable "llm_provider" {
 variable "llm_model" {
   description = "LLM_MODEL for the chat."
   type        = string
-  default     = "claude-sonnet-5-5"
+  default     = "claude-haiku-5-5"
 }
 
 variable "call_audio_retention_days" {
