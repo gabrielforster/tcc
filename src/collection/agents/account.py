@@ -128,13 +128,18 @@ class Account:
     customer_id: str
     debts: list[Debt] = field(default_factory=list)
 
-    def debt(self, invoice_id: str | None) -> Debt:
-        """The named invoice; with none named, the only overdue one or the most overdue."""
+    def debt(self, invoice_id: str | None, contact: str | None = None) -> Debt:
+        """The named invoice; with none named, the one the conversation's contact was about,
+        else the only overdue one or the most overdue."""
         if invoice_id:
             for debt in self.debts:
                 if debt.invoice_id == invoice_id or debt.invoice_id.startswith(invoice_id):
                     return debt
             raise PlanError("Não encontrei essa fatura entre as suas pendências.")
+        # "Tem desconto?" after a contact about one invoice means that invoice, not another.
+        for debt in self.debts:
+            if debt.invoice_id == contact:
+                return debt
         overdue = [debt for debt in self.debts if debt.overdue]
         if not overdue:
             raise PlanError("Não há fatura vencida em aberto no seu nome.")

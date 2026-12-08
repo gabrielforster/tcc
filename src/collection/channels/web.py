@@ -40,6 +40,7 @@ GREETING = (
 class PendingMessage:
     text: str
     delivery_id: str
+    invoice_id: str | None = None
 
 
 class _Mailer(Agent):
@@ -59,7 +60,9 @@ class _Mailer(Agent):
         if not text:
             raise ValueError(f"contact_scheduled {event.event_id} carries no message text")
         delivery_id = self.channel.deliver(event.customer_id, text)
-        self.channel._enqueue(event.customer_id, PendingMessage(text, delivery_id))
+        self.channel._enqueue(
+            event.customer_id, PendingMessage(text, delivery_id, event.invoice_id)
+        )
         return [event.caused(EventType.CONTACT_SENT, channel="chat", delivery_id=delivery_id)]
 
 
@@ -191,6 +194,8 @@ class ChatChannel:
             session.record("agent", pending.text, delivery_id=pending.delivery_id)
             self.delivery.reassign(pending.delivery_id, session.session_id)
             self._awaiting_reply[session.session_id].append(pending.delivery_id)
+            if pending.invoice_id:
+                session.contact_invoice = pending.invoice_id
         return session, GREETING
 
     def transcript(self, session_id: str) -> list[dict[str, object]]:
@@ -223,6 +228,7 @@ class ChatChannel:
                     "text": text,
                     "channel": self.event_channel,
                     "session_id": session_id,
+                    "contact_invoice": session.contact_invoice,
                     **self._reply_budget(),
                     "history": history,
                 },
@@ -261,6 +267,7 @@ class ChatChannel:
                     "audio_path": str(path),
                     "channel": self.event_channel,
                     "session_id": session_id,
+                    "contact_invoice": session.contact_invoice,
                     **self._reply_budget(),
                     "history": history,
                 },
