@@ -2,13 +2,15 @@
 
 import logging
 import os
+import re
+import secrets
 import tempfile
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from threading import Lock
 
-from fastapi import APIRouter, HTTPException, UploadFile
+from fastapi import APIRouter, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
 
 from collection.agents.account import DemoAccountBook
@@ -46,6 +48,7 @@ from collection.channels.web import ChatChannel
 from collection.config import settings
 from collection.db.repository import TenantScope
 from collection.db.session import session_factory
+from collection.llm.budget import BudgetExceeded, TokenBudget
 from collection.rag.documents import load_customer_facing
 from collection.rag.index import VectorIndex
 from collection.rag.retriever import PgVectorRetriever
@@ -65,6 +68,7 @@ _STATUS = {
     TenantNotServable: 403,
     InvalidMessage: 422,
     RateLimited: 429,
+    BudgetExceeded: 429,
     # TranscriptionError never reaches here: the agent escalates it.
     AudioError: 422,
 }
@@ -87,6 +91,11 @@ def _read_capped(file: UploadFile) -> bytes:
 
 
 def _http_error(error: Exception) -> HTTPException:
+    if isinstance(error, BudgetExceeded):
+        # Retry-After is how the pages tell a spent budget from the per-minute limit.
+        return HTTPException(
+            status_code=429, detail=str(error), headers={"Retry-After": str(error.retry_after)}
+        )
     for kind, status in _STATUS.items():
         if isinstance(error, kind):
             return HTTPException(status_code=status, detail=str(error))
@@ -123,12 +132,42 @@ def llm_configured() -> bool:
     return bool(settings.anthropic_api_key or os.environ.get("ANTHROPIC_API_KEY"))
 
 
+VISITOR_COOKIE = "tcc_visitor"
+VISITOR_COOKIE_MAX_AGE = 365 * 24 * 60 * 60
+_VISITOR_ID = re.compile(r"[A-Za-z0-9_-]{22}")
+
+
+def visitor_of(request: Request, response: Response) -> str:
+    """The browser's visitor id, minted into a cookie on its first conversation.
+
+    A cookie and not the IP: people on one network share an address. Clearing it resets the
+    budget, which the per-session turn cap and rate limit bound.
+    """
+    visitor = request.cookies.get(VISITOR_COOKIE, "")
+    if _VISITOR_ID.fullmatch(visitor):
+        return visitor
+    visitor = secrets.token_urlsafe(16)
+    response.set_cookie(
+        VISITOR_COOKIE,
+        visitor,
+        max_age=VISITOR_COOKIE_MAX_AGE,
+        httponly=True,
+        samesite="lax",
+        secure=request.headers.get("x-forwarded-proto", request.url.scheme) == "https",
+    )
+    return visitor
+
+
 class ChatService:
     # Session-to-tenant routing is in-process only; after a restart widgets get 404.
-    def __init__(self, channel: ChatChannel | None = None) -> None:
+    def __init__(
+        self, channel: ChatChannel | None = None, budget: TokenBudget | None = None
+    ) -> None:
         self._channel = channel
         self._tenants: dict[str, ChatChannel] = {}
         self._sessions: dict[str, ChatChannel] = {}
+        self._visitors: dict[str, str] = {}
+        self.budget = budget or TokenBudget(settings.chat_daily_tokens_per_visitor)
         self._lock = Lock()
         self._default_key: str | None = None
 
@@ -165,13 +204,20 @@ class ChatService:
         with self._lock:
             return self._sessions.get(session_id, self.channel)
 
-    def remember(self, session_id: str, channel: ChatChannel) -> None:
+    def remember(self, session_id: str, channel: ChatChannel, visitor: str) -> None:
         with self._lock:
             self._sessions[session_id] = channel
+            self._visitors[session_id] = visitor
 
     def forget(self, session_id: str) -> None:
         with self._lock:
             self._sessions.pop(session_id, None)
+            self._visitors.pop(session_id, None)
+
+    def visitor(self, session_id: str) -> str:
+        # A session from before a restart has lost its visitor: it spends on its own.
+        with self._lock:
+            return self._visitors.get(session_id, session_id)
 
     def _build(self, tenant_key: str) -> ChatChannel:
         if not tenant_key.strip():
@@ -207,14 +253,14 @@ def create_router(service: ChatService) -> APIRouter:
     router = APIRouter(prefix="/chat", tags=["chat"])
 
     @router.post("/sessions", response_model=SessionResponse, status_code=201)
-    def open_session(request: SessionRequest) -> SessionResponse:
+    def open_session(request: SessionRequest, http: Request, response: Response) -> SessionResponse:
         """Open a conversation on the tenant the embed names, or on the default one."""
         try:
             channel = service.channel_for(request.tenant_key)
             session, greeting = channel.open(request.token)
         except Exception as error:
             raise _http_error(error) from error
-        service.remember(session.session_id, channel)
+        service.remember(session.session_id, channel, visitor_of(http, response))
         return SessionResponse(
             session_id=session.session_id,
             greeting=greeting,
@@ -224,8 +270,11 @@ def create_router(service: ChatService) -> APIRouter:
 
     @router.post("/sessions/{session_id}/messages", response_model=MessageResponse)
     def send_message(session_id: str, request: MessageRequest) -> MessageResponse:
+        visitor = service.visitor(session_id)
         try:
-            reply = service.of_session(session_id).send(session_id, request.text)
+            service.budget.check(visitor)
+            with service.budget.spending(visitor):
+                reply = service.of_session(session_id).send(session_id, request.text)
         except Exception as error:
             raise _http_error(error) from error
         return MessageResponse(**vars(reply))
@@ -239,8 +288,13 @@ def create_router(service: ChatService) -> APIRouter:
             # Rate-limit before reading the body: session creation needs no auth.
             session = channel.store.get(session_id)
             session.check_rate()
+            visitor = service.visitor(session_id)
+            service.budget.check(visitor)
             data = _read_capped(file)
-            with tempfile.TemporaryDirectory(prefix="voice-") as directory:
+            with (
+                tempfile.TemporaryDirectory(prefix="voice-") as directory,
+                service.budget.spending(visitor),
+            ):
                 path = Path(directory) / name
                 path.write_bytes(data)
                 reply = channel.send_audio(session_id, path, rate_checked=True)

@@ -544,6 +544,8 @@ async function api(path, options = {}) {
   if (!response.ok) {
     const error = new Error((body && body.detail) || response.statusText);
     error.status = response.status;
+    // Only the daily budget sends it; the per-minute limit does not.
+    error.retryAfter = response.headers.get("Retry-After");
     throw error;
   }
   return body;
@@ -603,6 +605,7 @@ async function send(text) {
     setBusy(false);
     if (error.status === 409) end("Esta conversa já foi encerrada.");
     else if (error.status === 404) end("A conversa expirou.");
+    else if (error.status === 429 && error.retryAfter) system(error.message, { warn: true });
     else if (error.status === 429) system("Muitas mensagens em pouco tempo. Espere alguns segundos e tente de novo.", { warn: true });
     else system("A mensagem não foi enviada. " + error.message, { warn: true });
   }

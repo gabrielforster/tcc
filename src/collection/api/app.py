@@ -149,6 +149,8 @@ def create_app(
             allow_origins=settings.chat_origins,
             allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
             allow_headers=["Content-Type"],
+            # The widget tells a spent daily budget from the per-minute limit by it.
+            expose_headers=["Retry-After"],
         )
         app.include_router(create_router(chat))
     app.include_router(

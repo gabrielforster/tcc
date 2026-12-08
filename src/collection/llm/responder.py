@@ -11,6 +11,7 @@ from collection.agents.conversation import Conversation
 from collection.agents.intent import Intent
 from collection.agents.responsive import Answer, Responder, TemplateResponder
 from collection.agents.tools import Toolbox
+from collection.llm.budget import charge
 from collection.llm.client import LLMClient, LLMError, Message, get_client
 from collection.llm.prompt import (
     AGENT_SYSTEM_PROMPT,
@@ -83,6 +84,7 @@ class LLMResponder(Responder):
             )
         LLM_TOKENS.add(completion.input_tokens, {**about, "gen_ai.token.type": "input"})
         LLM_TOKENS.add(completion.output_tokens, {**about, "gen_ai.token.type": "output"})
+        charge(completion.tokens)
 
         text = completion.text.strip()
         if not text or _is_refusal(text):
@@ -194,6 +196,7 @@ class ToolResponder(LLMResponder):
                     )
                 LLM_TOKENS.add(turn.input_tokens, {**about, "gen_ai.token.type": "input"})
                 LLM_TOKENS.add(turn.output_tokens, {**about, "gen_ai.token.type": "output"})
+                charge(turn.tokens)
                 if not turn.tool_calls:
                     text = turn.text.strip()
                     break

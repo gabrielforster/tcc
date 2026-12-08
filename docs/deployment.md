@@ -199,7 +199,9 @@ makes compose recreate the API container. To check:
 
 The chat runs on `claude-haiku-5-5`: the agent answers short questions from passages it
 is handed, which does not need a larger model, and Haiku costs a fraction of Sonnet. To use
-another model, change `llm_model` in Terraform and apply. To use an OpenAI-compatible endpoint, set `llm_provider = "openai"`,
+another model, change `llm_model` in Terraform and apply. Each visitor may spend
+`CHAT_DAILY_TOKENS_PER_VISITOR` tokens a day (default 100 000, see `docs/web-chat.md`); to
+change it, put that parameter under `/tcc/prod/` in SSM and redeploy. To use an OpenAI-compatible endpoint, set `llm_provider = "openai"`,
 then put `LLM_BASE_URL` and `LLM_API_KEY` in SSM.
 
 ## Rollback

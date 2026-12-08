@@ -60,6 +60,9 @@ class Settings(BaseSettings):
     llm_base_url: str = "http://localhost:11434/v1"
     llm_api_key: str = ""
     llm_timeout: float = 180.0
+    # LLM tokens one chat visitor (a browser cookie) may spend per UTC day; 0 is no limit.
+    # A message costs a few thousand: the prompt carries the retrieved passages.
+    chat_daily_tokens_per_visitor: int = 100_000
 
     n_jobs: int = -1
 
