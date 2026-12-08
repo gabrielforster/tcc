@@ -142,6 +142,21 @@ A widget on someone else's page has only the status code to distinguish "try aga
 | 409 | Turn cap reached, a person has it | Closes the thread |
 | 422 | Empty or overlong message | Says so without a round trip |
 | 429 | Rate limited | Backs off, keeps the session |
+| 429 + `Retry-After` | The visitor's daily LLM budget is spent | Says to come back tomorrow |
+
+## Daily LLM budget per visitor
+
+Each browser gets a `tcc_visitor` cookie (random, `HttpOnly`, one year) the first time it
+opens a conversation. Every LLM call made while answering it is charged to that visitor, in
+tokens (input plus output, tool rounds included). Once a visitor has spent
+`CHAT_DAILY_TOKENS_PER_VISITOR` (default 100 000, a few dozen answers; `0` turns it off),
+their messages get 429 with a `Retry-After` up to the next UTC midnight.
+
+It is a cookie and not the IP because people on one network share an address. The cookie
+is not a security boundary: a client that drops it starts fresh, so the session's turn cap
+and rate limit still bound what one conversation can spend. The counts live in the API's
+memory, so a restart forgives the day. A widget embedded on another origin sends no cookie,
+so there each conversation is its own visitor.
 
 ## The widget
 

@@ -23,6 +23,7 @@
     opening: "Conectando...",
     offline: "Não consegui conectar agora. Tente novamente em instantes.",
     rateLimited: "Muitas mensagens seguidas. Aguarde alguns segundos.",
+    budgetSpent: "Você atingiu o limite diário de uso do assistente. Tente de novo amanhã.",
     expired: "Esta conversa expirou. Recarregue a página para começar outra.",
     handedOver: "Conversa transferida para uma pessoa da equipe.",
     automated: "Atendimento automático",
@@ -541,9 +542,11 @@
     if (message) append("system", message);
   }
 
-  function httpError(message, status) {
+  function httpError(message, status, retryAfter) {
     const error = new Error(message);
     error.status = status;
+    // Only the daily budget sends it; the per-minute limit does not.
+    error.retryAfter = retryAfter || null;
     return error;
   }
 
@@ -558,7 +561,13 @@
       throw httpError(response.statusText, response.status);
     }
 
-    if (!response.ok) throw httpError(body?.detail || response.statusText, response.status);
+    if (!response.ok) {
+      throw httpError(
+        body?.detail || response.statusText,
+        response.status,
+        response.headers.get("Retry-After"),
+      );
+    }
     return body;
   }
 
@@ -655,7 +664,7 @@
         finish(STRINGS.expired);
         return;
       case 429:
-        append("system", STRINGS.rateLimited);
+        append("system", error.retryAfter ? STRINGS.budgetSpent : STRINGS.rateLimited);
         break;
       case 422:
         append("system", refused || STRINGS.offline);
