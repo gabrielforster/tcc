@@ -122,13 +122,14 @@ services:
       GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
       GF_NEWS_NEWS_FEED_ENABLED: "false"
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /otel-lgtm/grafana/conf/provisioning/dashboards/tcc/service-overview.json
-      # `:+true` enables SMTP only once a host is set.
-      GRAFANA_ALERT_EMAIL: ${GRAFANA_ALERT_EMAIL:-alerts@localhost}
+      # `:+true` enables SMTP only once a host is set. Grafana validates the addresses even
+      # with SMTP off and will not start on `@localhost`, so the defaults use the real domain.
+      GRAFANA_ALERT_EMAIL: ${GRAFANA_ALERT_EMAIL:-alerts@${GRAFANA_DOMAIN:?}}
       GF_SMTP_ENABLED: ${GRAFANA_SMTP_HOST:+true}
       GF_SMTP_HOST: ${GRAFANA_SMTP_HOST:-}
       GF_SMTP_USER: ${GRAFANA_SMTP_USER:-}
       GF_SMTP_PASSWORD: ${GRAFANA_SMTP_PASSWORD:-}
-      GF_SMTP_FROM_ADDRESS: ${GRAFANA_SMTP_FROM:-grafana@localhost}
+      GF_SMTP_FROM_ADDRESS: ${GRAFANA_SMTP_FROM:-grafana@${GRAFANA_DOMAIN:?}}
       # Sized to the 20 GB data volume.
       PROMETHEUS_EXTRA_ARGS: --storage.tsdb.retention.time=30d --storage.tsdb.retention.size=4GB
       LOKI_EXTRA_ARGS: -store.retention=7d -compactor.retention-enabled=true -compactor.delete-request-store=filesystem
