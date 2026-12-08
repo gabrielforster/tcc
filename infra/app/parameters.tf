@@ -6,11 +6,16 @@ locals {
     S3_BUCKET      = aws_s3_bucket.app.bucket
     APP_DOMAIN     = var.app_domain
     GRAFANA_DOMAIN = var.grafana_domain
+    LLM_PROVIDER   = var.llm_provider
+    LLM_MODEL      = var.llm_model
     DATA_SOURCE    = "synthetic"
   }
 
   # Values are set out of band with `aws ssm put-parameter --overwrite`.
   secret_parameters = toset([
+    # Optional: while either is the placeholder, the chat answers from the retrieved passages.
+    "ANTHROPIC_API_KEY",
+    "LLM_API_KEY",
     "ANONYMIZATION_SALT",
     "POSTGRES_PASSWORD",
     "GRAFANA_ADMIN_PASSWORD",

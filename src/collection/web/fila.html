@@ -192,7 +192,7 @@ dialog.item {
   padding: 0;
 }
 dialog.item::backdrop {
-  background: rgb(0 0 0 / 0.35);
+  background: rgb(0 0 0 / 0.3);
 }
 .item-head {
   display: flex;
@@ -424,7 +424,7 @@ dialog.item::backdrop {
 {{banner}}
 {{masthead}}
 <main id="conteudo" class="page wide">
-  <a class="back" href="/">← Demonstrações</a>
+  <a class="back" href="/app">← Modelos</a>
   <h1>Quem contatar primeiro</h1>
   <p class="lead">
     Faturas sintéticas vencidas há até 30 dias e ainda em aberto, ordenadas pelo modelo de
@@ -759,7 +759,7 @@ const HISTORY = [
 
 function el(tag, props, ...children) {
   const node = Object.assign(document.createElement(tag), props || {});
-  for (const child of children) node.append(child);
+  for (const child of children) if (child !== null) node.append(child);
   return node;
 }
 
@@ -899,7 +899,7 @@ function renderItem(d) {
     );
   }
 
-  // No links when the chat and the call are not deployed.
+  // No links when the chat is not deployed; the call link only where its server runs.
   if (!d.links.chat) return;
   body.append(
     el(
@@ -910,11 +910,13 @@ function renderItem(d) {
         href: d.links.chat,
         textContent: "Conversar no chat como este cliente",
       }),
-      el("a", {
-        className: "button secondary",
-        href: d.links.call,
-        textContent: "Ligar como este cliente",
-      }),
+      d.links.call
+        ? el("a", {
+            className: "button secondary",
+            href: d.links.call,
+            textContent: "Ligar como este cliente",
+          })
+        : null,
     ),
   );
 }

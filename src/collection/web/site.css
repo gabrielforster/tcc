@@ -1,26 +1,52 @@
 :root {
-  --paper: #0b0d0c;
-  --paper-raised: #111513;
-  --ink: #e6ece8;
-  --ink-soft: #8f9994;
-  --accent: #a6e35b;
-  --accent-strong: #c4f08c;
-  --accent-ink: #0b0d0c;
-  --rule: #262c29;
-  --banner-bg: #a6e35b;
-  --banner-ink: #0b0d0c;
-  --danger: #ff8f80;
-  --danger-bg: #2a1613;
-  --danger-ink: #1c0806;
-  --info-bg: #171c1a;
-  --ok: #7ee0a1;
-  --ok-bg: #12241a;
-  --focus: #7fb0ff;
-  --radius: 4px;
-  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+  --paper: #f5f3ee;
+  --paper-raised: #fffefb;
+  --ink: #1b1d1c;
+  --ink-soft: #5d625f;
+  --accent: #1f5f46;
+  --accent-strong: #154634;
+  --accent-ink: #ffffff;
+  --accent-soft: #e3ece6;
+  --rule: #dcd8cf;
+  --banner-bg: #1b1d1c;
+  --banner-ink: #f5f3ee;
+  --danger: #a3362a;
+  --danger-bg: #f8e6e2;
+  --danger-ink: #ffffff;
+  --info-bg: #ebe8e1;
+  --ok: #1f6b3f;
+  --ok-bg: #e2efe5;
+  --focus: #2f62c9;
+  --radius: 6px;
+  --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
     sans-serif;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
   --mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace;
-  color-scheme: dark;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #161816;
+    --paper-raised: #1e211f;
+    --ink: #ecebe6;
+    --ink-soft: #a3a69f;
+    --accent: #8fcfaa;
+    --accent-strong: #b2e2c5;
+    --accent-ink: #10251b;
+    --accent-soft: #233229;
+    --rule: #333733;
+    --banner-bg: #ecebe6;
+    --banner-ink: #161816;
+    --danger: #f19a8c;
+    --danger-bg: #3a1f1b;
+    --danger-ink: #2a0d09;
+    --info-bg: #252825;
+    --ok: #8fd6a6;
+    --ok-bg: #1b2c21;
+    --focus: #8fb4ff;
+    color-scheme: dark;
+  }
 }
 
 *,
@@ -74,9 +100,10 @@ a:hover {
   z-index: 5;
   background: var(--banner-bg);
   color: var(--banner-ink);
-  font-size: 0.875rem;
+  font-size: 0.8rem;
+  letter-spacing: 0.01em;
   text-align: center;
-  padding: 6px 16px;
+  padding: 5px 16px;
 }
 
 .masthead {
@@ -91,7 +118,8 @@ a:hover {
   border-bottom: 1px solid var(--rule);
 }
 .brand {
-  font-family: var(--mono);
+  font-family: var(--serif);
+  font-size: 1.1rem;
   color: var(--ink);
   text-decoration: none;
   font-weight: 600;
@@ -116,10 +144,10 @@ a:hover {
 h1,
 h2,
 h3 {
-  font-family: var(--mono);
-  line-height: 1.25;
+  font-family: var(--serif);
+  line-height: 1.2;
   font-weight: 600;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
 }
 h1 {
   font-size: clamp(1.75rem, 4vw, 2.25rem);

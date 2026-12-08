@@ -26,7 +26,7 @@ import json, re, sys
 prefix = sys.argv[1]
 # The Terraform placeholder: optional keys are skipped, required ones stop the deploy.
 PLACEHOLDER = "placeholder-set-me-with-aws-ssm-put-parameter"
-OPTIONAL: set[str] = set()
+OPTIONAL = {"ANTHROPIC_API_KEY", "LLM_API_KEY"}
 lines = []
 for item in sorted(json.load(sys.stdin), key=lambda p: p["Name"]):
     full, value = item["Name"], item["Value"]

@@ -13,13 +13,14 @@ from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING
 
+import numpy as np
 import pandas as pd
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from collection.agents.events import Event, EventType
 from collection.api import pages
-from collection.api.queue import TASK, demo_tables
+from collection.api.queue import TASK, demo_book, demo_tables
 from collection.api.ranking import InvalidBatch
 from collection.channels import outbound
 from collection.channels.session import issue_token
@@ -128,38 +129,116 @@ def opening(persona: Persona, channel: str) -> Opening:
     return Opening(message.text, True, None)
 
 
-def notice_html(persona: Persona, channel_word: str) -> str:
-    """The banner the chat and call pages show while a persona is on. Values are escaped."""
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}{'s' if n != 1 else ''}"
+
+
+def describe(persona: Persona) -> str:
+    """Segment, size and state, in the words the pages use."""
     c = persona.customer
-    facts = (
-        f"Fatura {persona.invoice_id[:12]}…, {brl(persona.amount)}, "
-        f"{persona.days_late} dia{'s' if persona.days_late != 1 else ''} em atraso · "
+    return (
         f"{CATEGORY.get(c.get('segment'), c.get('segment'))}, "
         f"porte {CATEGORY.get(c.get('size_tier'), c.get('size_tier'))}, {c.get('state')}"
     )
+
+
+def notice_html(persona: Persona, channel_word: str, priority: str = "") -> str:
+    """The header the chat and call pages show while a persona is on. Values are escaped."""
+    facts = [
+        f"Fatura {persona.invoice_id[:12]}…",
+        brl(persona.amount),
+        f"{_plural(persona.days_late, 'dia')} em atraso",
+        describe(persona),
+    ]
+    if priority:
+        facts.append(priority)
     if persona.opted_out:
         extra = (
-            " Este cliente pediu para não ser contatado: o agente proativo não envia "
+            "Este cliente pediu para não ser contatado: o agente proativo não envia "
             "mensagem, e a conversa começa só com a saudação."
         )
     else:
         extra = (
-            f" O agente proativo já escreveu o contato desta fatura; ele aparece na {channel_word}"
+            f"O agente proativo já escreveu o contato desta fatura; ele aparece na {channel_word}"
             " logo depois da saudação."
         )
     return (
         '<div class="notice persona" role="note">'
-        f"<p><strong>Você está no lugar do cliente {html.escape(persona.customer_id)}.</strong> "
-        f"{html.escape(facts)}.{html.escape(extra)}</p>"
-        '<p><a href="/app/fila">← Voltar à fila</a></p>'
+        f"<p><strong>Você está no lugar do cliente {html.escape(persona.customer_id)}.</strong></p>"
+        f'<p class="facts">{" · ".join(html.escape(f) for f in facts)}</p>'
+        f'<p class="extra">{html.escape(extra)}</p>'
         "</div>"
     )
 
 
-def details(bundle: dict, persona: Persona, assistants: bool = True) -> dict:
+FEATURED = 6
+
+
+def featured(as_of: date | None = None, count: int = FEATURED) -> list[Persona]:
+    """A few customers of today's queue, spread from the newest debt to the oldest."""
+    invoices, _ = demo_book(as_of or date.today())
+    customers = demo_tables(as_of or date.today())["customers"].set_index("customer_id")
+    rows = invoices.sort_values(["days_late", "invoice_id"]).drop_duplicates("customer_id")
+    reachable = rows[[not bool(customers.at[c, "opt_out"]) for c in rows["customer_id"]]]
+    if reachable.empty:
+        return []
+    picks = dict.fromkeys(np.linspace(0, len(reachable) - 1, count).round().astype(int))
+    found = (find(str(reachable.iloc[i]["invoice_id"]), as_of) for i in picks)
+    return [persona for persona in found if persona is not None]
+
+
+def queue_positions(registry: "ModelRegistry") -> tuple[dict[str, int], int]:
+    """Each invoice's place in today's queue; empty while no model is published."""
+    from collection.api.preview import book_ranking
+
+    try:
+        ranking = book_ranking(registry.get(TASK))
+    except (HTTPException, InvalidBatch):
+        return {}, 0
+    return {r.invoice_id: r.priority for r in ranking}, len(ranking)
+
+
+def _picker_item(persona: Persona, position: int | None, total: int) -> str:
+    place = f'<span class="place">{position}º de {total} na fila</span>' if position else ""
+    return (
+        f'<li><a href="/app/chat/cliente/{html.escape(persona.invoice_id)}">'
+        f'<span class="who">{html.escape(persona.customer_id[:12])}…</span>'
+        f'<span class="kind">{html.escape(describe(persona))}</span>'
+        f'<span class="debt"><b>{html.escape(brl(persona.amount))}</b> · '
+        f"{_plural(persona.days_late, 'dia')} em atraso</span>"
+        f"{place}"
+        "</a></li>"
+    )
+
+
+CUSTOMER_PROMPTS = (
+    "Quanto eu devo hoje?",
+    "Posso parcelar em 6 vezes?",
+    "Tem desconto para pagar à vista?",
+    "Me manda a segunda via do boleto",
+    "Já paguei essa fatura",
+    "Esse valor está errado",
+    "Parem de me mandar mensagem",
+)
+VISITOR_PROMPTS = (
+    "Quais são os juros e a multa por atraso?",
+    "Quais formas de pagamento vocês aceitam?",
+    "Posso parcelar em 6 vezes?",
+    "Como emito a segunda via do boleto?",
+    "Meu nome foi negativado, como resolvo?",
+    "Paguei mas continuo recebendo cobrança",
+)
+
+
+def _prompts(prompts: tuple[str, ...]) -> str:
+    return "".join(
+        f'<button type="button" class="chip" data-prompt>{html.escape(p)}</button>' for p in prompts
+    )
+
+
+def details(bundle: dict, persona: Persona, assistants: bool = True, call: bool = True) -> dict:
     """The queue item as the details panel shows it: facts, score, explanation, contact."""
     from collection.api.preview import book_ranking, explain_row
-    from collection.api.queue import demo_book
 
     _, book = demo_book(date.today())
     result = explain_row(bundle, book[book["invoice_id"] == persona.invoice_id])
@@ -198,7 +277,7 @@ def details(bundle: dict, persona: Persona, assistants: bool = True) -> dict:
             "links": (
                 {
                     "chat": f"/app/chat/cliente/{persona.invoice_id}",
-                    "call": f"/app/call?cliente={persona.invoice_id}",
+                    **({"call": f"/app/call?cliente={persona.invoice_id}"} if call else {}),
                 }
                 if assistants
                 else {}
@@ -208,7 +287,9 @@ def details(bundle: dict, persona: Persona, assistants: bool = True) -> dict:
     return result
 
 
-def create_persona_router(registry: "ModelRegistry", chat: "ChatService | None") -> APIRouter:
+def create_persona_router(
+    registry: "ModelRegistry", chat: "ChatService | None", call_enabled: bool = True
+) -> APIRouter:
     router = APIRouter()
 
     @router.get("/queue/{invoice_id}")
@@ -219,33 +300,68 @@ def create_persona_router(registry: "ModelRegistry", chat: "ChatService | None")
         if persona is None:
             raise HTTPException(status_code=404, detail="No such open receivable in today's queue.")
         try:
-            return details(bundle, persona, assistants=chat is not None)
+            return details(bundle, persona, assistants=chat is not None, call=call_enabled)
         except InvalidBatch as error:
             raise HTTPException(status_code=500, detail=str(error)) from error
 
-    if chat is None:
-        return router
+    if chat is not None:
+        router.include_router(create_chat_pages(registry, chat))
+    return router
 
-    @router.get(
-        "/app/chat/cliente/{invoice_id}", response_class=HTMLResponse, include_in_schema=False
-    )
+
+def create_chat_pages(registry: "ModelRegistry", chat: "ChatService") -> APIRouter:
+    """The customer picker and the conversation pages, as a queue customer or a visitor."""
+    router = APIRouter(include_in_schema=False)
+
+    @router.get("/app/chat", response_class=HTMLResponse)
+    def chat_picker(request: Request) -> Response:
+        if redirect := pages.gate(request):
+            return redirect
+        positions, total = queue_positions(registry)
+        items = "".join(
+            _picker_item(persona, positions.get(persona.invoice_id), total)
+            for persona in featured()
+        )
+        return HTMLResponse(pages.render("chat.html", customers=items))
+
+    def conversation(header: str, prompts: tuple[str, ...], token: str = "") -> HTMLResponse:
+        page = pages.render("conversa.html", persona=header, prompts=_prompts(prompts), token=token)
+        return HTMLResponse(page, headers={"Cache-Control": "no-store"})
+
+    @router.get("/app/chat/visitante", response_class=HTMLResponse)
+    def chat_anonymous(request: Request) -> Response:
+        if redirect := pages.gate(request):
+            return redirect
+        header = (
+            '<div class="notice persona" role="note">'
+            "<p><strong>Você é um visitante sem identificação.</strong></p>"
+            '<p class="extra">O agente não sabe quem você é, então responde só com a base de '
+            "conhecimento: política de cobrança, perguntas frequentes e tabela de "
+            "parcelamento.</p></div>"
+        )
+        return conversation(header, VISITOR_PROMPTS)
+
+    @router.get("/app/chat/cliente/{invoice_id}", response_class=HTMLResponse)
     def chat_as(request: Request, invoice_id: str) -> Response:
         if redirect := pages.gate(request):
             return redirect
         persona = find(invoice_id)
         if persona is None:
-            return RedirectResponse("/app/fila", status_code=303)
+            return RedirectResponse("/app/chat", status_code=303)
         channel = chat.channel_for(None)
         if persona.opted_out:
             channel.opted_out.add(persona.customer_id)
         else:
             # The proactive path itself: policy gate, composer, compliance, then the mailbox
-            # the widget drains when it opens with this customer's token.
+            # the page drains when it opens a session with this customer's token.
             outbound.run(channel, events=[persona.overdue_event()])
-        html_page = pages.render("demo.html", persona=notice_html(persona, "conversa"))
-        html_page = html_page.replace(
-            'data-api=""', f'data-api="" data-token="{issue_token(persona.customer_id)}"', 1
+        positions, total = queue_positions(registry)
+        position = positions.get(persona.invoice_id)
+        place = f"{position}º de {total} na fila" if position else ""
+        return conversation(
+            notice_html(persona, "conversa", place),
+            CUSTOMER_PROMPTS,
+            token=issue_token(persona.customer_id),
         )
-        return HTMLResponse(html_page, headers={"Cache-Control": "no-store"})
 
     return router

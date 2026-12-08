@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Dois modelos de aprendizado de máquina para cobrança: quem vai pagar uma fatura vencida e quem vai ficar inadimplente. Projeto acadêmico com dados sintéticos.">
+<title>Modelos preditivos · Cobrança assistida · TCC</title>
+<style>
+{{site_css}}
+
+.kicker {
+  margin: 0 0 8px;
+  font-family: var(--sans);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.models {
+  display: grid;
+  gap: 12px;
+  margin: 24px 0 0;
+}
+@media (min-width: 720px) {
+  .models {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.model {
+  position: relative;
+  background: var(--paper-raised);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 16px;
+}
+.model:has(a.go:hover) {
+  border-color: var(--accent);
+}
+.model .tag {
+  font-family: var(--sans);
+  font-size: 0.72rem;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.model h2 {
+  font-size: 1.05rem;
+  margin: 4px 0 4px;
+}
+.model .use {
+  margin: 0 0 12px;
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+}
+
+/* Average precision against the majority-class guess: one bar each, same scale. */
+.ap {
+  display: grid;
+  grid-template-columns: 7.5em 1fr 3.4em;
+  gap: 6px 10px;
+  align-items: center;
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--ink-soft);
+}
+.ap dd {
+  margin: 0;
+  display: contents;
+}
+.ap .track {
+  height: 8px;
+  background: var(--info-bg);
+  border-radius: 99px;
+  overflow: hidden;
+}
+.ap .track i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.ap .track i.base {
+  background: var(--ink-soft);
+  opacity: 0.55;
+}
+.ap .v {
+  font-family: var(--mono);
+  color: var(--ink);
+  text-align: right;
+}
+.model .go {
+  display: inline-block;
+  margin-top: 14px;
+  font-weight: 600;
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+/* The whole card is the link target. */
+.model a.go::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.model .go.locked {
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+.cap {
+  margin: 10px 0 0;
+  color: var(--ink-soft);
+  font-size: 0.82rem;
+}
+
+.demos {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border-top: 1px solid var(--rule);
+}
+.demos li {
+  border-bottom: 1px solid var(--rule);
+}
+.demos a {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 16px;
+  padding: 16px 4px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.demos a:hover strong {
+  color: var(--accent);
+}
+.demos strong {
+  font-weight: 600;
+}
+.demos span {
+  grid-column: 1;
+  color: var(--ink-soft);
+}
+.demos .arrow {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  color: var(--accent);
+}
+.extras {
+  margin-top: 20px;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+/* First visit: the notice is a bottom sheet over the page, so the models stay in view behind it. */
+.has-sheet main {
+  padding-bottom: 340px;
+}
+.sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  max-height: 85vh;
+  overflow-y: auto;
+  background: var(--paper-raised);
+  border-top: 1px solid var(--accent);
+  border-radius: 12px 12px 0 0;
+  box-shadow: 0 -10px 30px rgb(0 0 0 / 0.16);
+  padding: 10px 16px calc(16px + env(safe-area-inset-bottom));
+}
+@media (min-width: 720px) {
+  .sheet {
+    left: 50%;
+    right: auto;
+    width: 560px;
+    transform: translateX(-50%);
+    border: 1px solid var(--rule);
+    border-top-color: var(--accent);
+    border-bottom: 0;
+  }
+}
+.sheet::before {
+  content: "";
+  display: block;
+  width: 36px;
+  height: 4px;
+  margin: 0 auto 10px;
+  border-radius: 9px;
+  background: var(--rule);
+}
+.sheet h2 {
+  margin: 0 0 10px;
+  font-size: 1.05rem;
+}
+.sheet ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  font-size: 0.92rem;
+}
+.sheet li {
+  display: grid;
+  grid-template-columns: 1.3em 1fr;
+}
+.sheet li::before {
+  content: "✓";
+  color: var(--accent);
+  font-weight: 700;
+}
+.sheet li p {
+  margin: 0;
+}
+.sheet details {
+  margin-top: 10px;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+.sheet summary {
+  cursor: pointer;
+  color: var(--accent);
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+}
+.sheet details p {
+  margin: 6px 0 0;
+}
+.sheet form {
+  margin-top: 12px;
+}
+.sheet .button {
+  width: 100%;
+}
+.sheet small {
+  display: block;
+  margin-top: 6px;
+  text-align: center;
+  color: var(--ink-soft);
+  font-size: 0.78rem;
+}
+</style>
+</head>
+<!-- gate -->
+<body class="has-sheet">
+<!-- /gate -->
+<!-- picker -->
+<body>
+<!-- /picker -->
+<a class="skip" href="#conteudo">Pular para o conteúdo</a>
+{{banner}}
+{{masthead}}
+<main id="conteudo" class="page">
+  <a class="back" href="/">← Início</a>
+  <p class="kicker">Módulo preditivo · Machine Learning</p>
+  <h1>Prever quem vai pagar e quem vai ficar inadimplente</h1>
+  <p class="lead">
+    Dois modelos de aprendizado de máquina que ordenam a fila de cobrança e avisam antes do
+    atraso. Teste os dois com faturas sintéticas.
+  </p>
+
+  <!-- docs/model-synthetic-propensity.md and docs/model-synthetic-default.md,
+       "Against the majority-class baseline": average precision of the champion vs the majority class. -->
+  <section class="models" id="demos" aria-label="Os modelos">
+    <article class="model">
+      <span class="tag">Modelo 1 · Pagamento</span>
+      <h2>A fatura vencida será paga em até 30 dias?</h2>
+      <p class="use">Ordena a fila de contato: quem tem mais chance de pagar vem primeiro.</p>
+      <dl class="ap">
+        <dt>Precisão média</dt>
+        <dd><span class="track"><i style="width: 85.6%"></i></span><span class="v">0,856</span></dd>
+        <dt>Palpite majoritário</dt>
+        <dd><span class="track"><i class="base" style="width: 69.1%"></i></span><span class="v">0,691</span></dd>
+      </dl>
+      <!-- picker -->
+      <a class="go" href="/app/modelo">Testar o modelo →</a>
+      <!-- /picker -->
+      <!-- gate -->
+      <span class="go locked">Disponível depois do aviso</span>
+      <!-- /gate -->
+    </article>
+    <article class="model">
+      <span class="tag">Modelo 2 · Inadimplência</span>
+      <h2>A fatura a vencer passará de 60 dias sem pagamento?</h2>
+      <p class="use">Olha a fatura na emissão, antes do vencimento, para um lembrete preventivo.</p>
+      <dl class="ap">
+        <dt>Precisão média</dt>
+        <dd><span class="track"><i style="width: 40.6%"></i></span><span class="v">0,406</span></dd>
+        <dt>Palpite majoritário</dt>
+        <dd><span class="track"><i class="base" style="width: 16.6%"></i></span><span class="v">0,166</span></dd>
+      </dl>
+      <!-- picker -->
+      <a class="go" href="/app/modelo/inadimplencia">Testar o modelo →</a>
+      <!-- /picker -->
+      <!-- gate -->
+      <span class="go locked">Disponível depois do aviso</span>
+      <!-- /gate -->
+    </article>
+  </section>
+  <p class="cap">Precisão média no conjunto de teste, contra chutar sempre a classe mais comum.</p>
+
+  <!-- picker -->
+  <h2>Veja o modelo em ação</h2>
+  <ul class="demos">
+    <li><a href="/app/fila">
+      <strong>Fila de contato</strong>
+      <span>Faturas vencidas ordenadas pela chance de pagar em 30 dias. Adicione um contato e veja em que posição o modelo o coloca.</span>
+      <span class="arrow" aria-hidden="true">→</span>
+    </a></li>
+    <!-- chat -->
+    <li><a href="/app/chat">
+      <strong>Conversar como um cliente da fila</strong>
+      <span>Escolha um cliente e fale com o agente de atendimento. Cada resposta mostra o trecho da base de conhecimento que a sustentou.</span>
+      <span class="arrow" aria-hidden="true">→</span>
+    </a></li>
+    <!-- /chat -->
+  </ul>
+  <!-- call -->
+  <p class="extras">O sistema também atende por <a href="/app/call">chamada de voz</a>.</p>
+  <!-- /call -->
+  <!-- /picker -->
+</main>
+<footer class="footer">
+  Gabriel Forster Rocha · Engenharia de Software · Católica SC
+</footer>
+
+<!-- gate -->
+<section class="sheet" role="dialog" aria-labelledby="aviso-titulo">
+  <h2 id="aviso-titulo">Antes de começar</h2>
+  <ul>
+    <li><p><strong>Projeto acadêmico.</strong> Ninguém está sendo cobrado.</p></li>
+    <li><p><strong>Tudo é sintético.</strong> Não digite dados seus.</p></li>
+    <li><p><strong>As previsões mostram o método,</strong> não pessoas reais.</p></li>
+  </ul>
+  <details>
+    <summary>Ler o aviso completo</summary>
+    <p>TCC (Portfólio) de Engenharia de Software no Centro Universitário Católica de Santa
+      Catarina. Não é um serviço de cobrança.</p>
+    <p>Clientes, faturas e valores são gerados por programa: nenhum dado de valores, ou
+      pessoas, reais. Nada aqui é orientação financeira ou jurídica.</p>
+    <!-- chat -->
+    <p>No chat as respostas são automáticas e podem errar.</p>
+    <!-- /chat -->
+    <!-- call -->
+    <p>A chamada de voz é gravada e transcrita; a transcrição é guardada por até
+      {{retention_days}} dias e então apagada.</p>
+    <!-- /call -->
+  </details>
+  <form method="post" action="/aviso">
+    <input type="hidden" name="next" value="{{next}}">
+    <button class="button primary" type="submit">{{ack_label}}</button>
+    <small>Só um cookie dizendo que você leu, por 30 dias. Nenhum rastreamento.</small>
+  </form>
+</section>
+<!-- /gate -->
+</body>
+</html>

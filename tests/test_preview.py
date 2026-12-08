@@ -173,7 +173,7 @@ def test_the_page_is_gated_and_wired_to_the_endpoint(client):
     assert "Nenhum modelo treinado ainda" in page
     # The result stays on screen while the form is edited, on a phone as on a wide screen.
     assert 'id="live"' in page and 'aria-label="Resultado ao vivo"' in page
-    assert 'href="/app/modelo"' in client.get("/").text
+    assert 'href="/app/modelo"' in client.get("/app").text
 
 
 def test_the_contributions_do_not_need_the_shap_package(client, monkeypatch):
@@ -254,4 +254,4 @@ def test_the_default_page_is_gated_and_names_its_model(client):
     assert 'data-task="propensity"' in propensity
     assert '<a href="/app/modelo" aria-current="page">' in propensity
     assert "{{" not in propensity
-    assert 'href="/app/modelo/inadimplencia"' in client.get("/").text
+    assert 'href="/app/modelo/inadimplencia"' in client.get("/app").text

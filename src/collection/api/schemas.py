@@ -63,12 +63,24 @@ class MessageRequest(BaseModel):
     text: str = Field(min_length=1, max_length=4000)
 
 
+class SourcePassage(BaseModel):
+    """A passage of the knowledge base the reply cites."""
+
+    document: str
+    passage: str
+    text: str
+    score: float
+
+
 class MessageResponse(BaseModel):
     session_id: str
     text: str
     intent: str | None = None
     confidence: float = 0.0
     citations: list[str] = Field(default_factory=list)
+    sources: list[SourcePassage] = Field(
+        default_factory=list, description="the cited passages, for showing what grounded the reply"
+    )
     escalated: bool = False
     escalation_reason: str | None = None
     opted_out: bool = False

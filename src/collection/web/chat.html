@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chat · Cobrança assistida</title>
+<style>
+{{site_css}}
+
+.people {
+  list-style: none;
+  margin: 20px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+@media (min-width: 640px) {
+  .people {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.people a {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  padding: 14px 16px;
+  background: var(--paper-raised);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  color: var(--ink);
+  text-decoration: none;
+  transition: border-color 0.15s;
+}
+.people a:hover {
+  border-color: var(--ink-soft);
+  color: var(--ink);
+}
+.people .who {
+  font-family: var(--mono);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.people .kind,
+.people .debt {
+  grid-column: 1;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+}
+.people .debt b {
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.people .place {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: start;
+  font-size: 0.78rem;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 99px;
+  padding: 1px 8px;
+  white-space: nowrap;
+}
+.people li.anon a {
+  border-style: dashed;
+}
+.people li.anon .who {
+  font-family: var(--sans);
+}
+.how {
+  margin-top: 32px;
+  font-size: 0.92rem;
+  color: var(--ink-soft);
+}
+.how ol {
+  padding-left: 1.2em;
+  margin: 6px 0 0;
+}
+.how li {
+  margin: 4px 0;
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#conteudo">Pular para o conteúdo</a>
+{{banner}}
+{{masthead}}
+<main id="conteudo" class="page narrow">
+  <a class="back" href="/">← Início</a>
+  <h1>Com quem você quer falar?</h1>
+  <p class="lead">
+    Escolha um cliente da fila de cobrança de hoje. Você conversa com o agente no lugar dele,
+    e o agente responde sabendo a dívida desse cliente.
+  </p>
+
+  <ul class="people" aria-label="Clientes da fila">
+    {{customers}}
+    <li class="anon"><a href="/app/chat/visitante">
+      <span class="who">Visitante sem identificação</span>
+      <span class="kind">Só a base de conhecimento, sem dívida nenhuma</span>
+    </a></li>
+  </ul>
+
+  <section class="how">
+    <h2>O que acontece por trás</h2>
+    <ol>
+      <li>Ao abrir a conversa, o agente proativo já mandou o contato da fatura vencida, se o cliente aceita contato.</li>
+      <li>Cada mensagem é classificada (dúvida, parcelamento, contestação…) e busca os trechos mais próximos na base de conhecimento.</li>
+      <li>A resposta é escrita a partir desses trechos. Toque em <em>Fontes</em> embaixo dela para ler o que a sustentou.</li>
+      <li>Contestação de valor vai sempre para uma pessoa da equipe.</li>
+    </ol>
+    <p>Quer ver o mesmo agente dentro do site de uma empresa? <a href="/app/chat/widget">Abra o widget embutível</a>.</p>
+  </section>
+</main>
+<footer class="footer">
+  Gabriel Forster Rocha · Engenharia de Software · Católica SC
+</footer>
+</body>
+</html>

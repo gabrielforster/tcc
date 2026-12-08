@@ -19,8 +19,9 @@ x-app: &app
     S3_ENDPOINT_URL: ""
     S3_ACCESS_KEY: ""
     S3_SECRET_KEY: ""
-    # Only the landing page and the model pages: the chat and the voice call are not deployed.
-    CHAT_ENABLED: "false"
+    # The landing page, the model pages and the chat; the voice call server is not deployed.
+    CHAT_ENABLED: "true"
+    CALL_ENABLED: "false"
     OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
     DEPLOYMENT_ENVIRONMENT: prod
   depends_on:

@@ -11,7 +11,7 @@ variable "availability_zone" {
 }
 
 variable "instance_type" {
-  description = "EC2 instance type. t3.small (2 vCPU, 2 GiB, plus the swap file user data creates) runs the API, Postgres and the Grafana stack; the chat and the voice call are not deployed."
+  description = "EC2 instance type. t3.small (2 vCPU, 2 GiB, plus the swap file user data creates) runs the API (chat included), Postgres and the Grafana stack; the voice call is not deployed."
   type        = string
   default     = "t3.small"
 }
@@ -38,6 +38,23 @@ variable "grafana_domain" {
   description = "Grafana hostname (GRAFANA_DOMAIN)."
   type        = string
   default     = "grafana.tcc.gabrielfr.com"
+}
+
+variable "llm_provider" {
+  description = "LLM_PROVIDER for the chat (anthropic or openai, the latter for any OpenAI-protocol endpoint)."
+  type        = string
+  default     = "anthropic"
+
+  validation {
+    condition     = contains(["anthropic", "openai"], var.llm_provider)
+    error_message = "llm_provider must be \"anthropic\" or \"openai\"."
+  }
+}
+
+variable "llm_model" {
+  description = "LLM_MODEL for the chat."
+  type        = string
+  default     = "claude-sonnet-5-5"
 }
 
 variable "call_audio_retention_days" {

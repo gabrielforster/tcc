@@ -167,8 +167,10 @@ After `infra/bootstrap` has been applied (see its README):
    placeholder and never overwrites it. Set the real values once, e.g.
    `aws ssm put-parameter --name /tcc/prod/POSTGRES_PASSWORD --type SecureString --overwrite --value "$(openssl rand -hex 24)"`.
    `deploy.sh` refuses to deploy while `ANONYMIZATION_SALT`, `POSTGRES_PASSWORD`,
-   `GRAFANA_ADMIN_PASSWORD` or `GRAFANA_VIEWER_PASSWORD` still holds it. No LLM or LiveKit
-   key: production serves only the landing and model pages. `POSTGRES_PASSWORD` must be
+   `GRAFANA_ADMIN_PASSWORD` or `GRAFANA_VIEWER_PASSWORD` still holds it. `ANTHROPIC_API_KEY`
+   and `LLM_API_KEY` are optional: while they hold the placeholder the chat answers by quoting
+   the retrieved passages instead of writing with the LLM. No LiveKit key: the voice call is
+   not deployed. `POSTGRES_PASSWORD` must be
    URL-safe (hex).
 
 5. **Actions must be able to run** — the account's billing lock has to be lifted; nothing

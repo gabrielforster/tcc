@@ -50,43 +50,53 @@ MODEL_PAGES: dict[str, dict[str, str]] = {
 }
 
 
-def create_landing_router(chat_enabled: bool) -> APIRouter:
+def _sections(html: str, chat_enabled: bool, call_enabled: bool) -> str:
+    html = pages.keep_section(html, "chat") if chat_enabled else pages.drop_section(html, "chat")
+    if chat_enabled and call_enabled:
+        return pages.keep_section(html, "call")
+    return pages.drop_section(html, "call")
+
+
+def create_landing_router(chat_enabled: bool, call_enabled: bool = True) -> APIRouter:
     router = APIRouter(include_in_schema=False)
 
     @router.get("/", response_class=HTMLResponse)
-    def landing(request: Request, next_: str | None = Query(None, alias="next")) -> HTMLResponse:
+    def landing() -> HTMLResponse:
+        html = pages.render("landing.html", code_n="03" if chat_enabled else "02")
+        return HTMLResponse(_sections(html, chat_enabled, call_enabled))
+
+    @router.get("/app", response_class=HTMLResponse)
+    def models_hub(request: Request, next_: str | None = Query(None, alias="next")) -> HTMLResponse:
+        target = pages.safe_next(next_)
         html = pages.render(
-            "landing.html",
+            "modelos.html",
             retention_days=str(settings.transcript_retention_days),
-            next=pages.safe_next(next_) or "",
+            next=target or "",
+            ack_label="Li o aviso, continuar" if target else "Li o aviso, ver os modelos",
         )
         if pages.acknowledged(request):
             html = pages.keep_section(html, keep="picker", drop="gate")
         else:
             html = pages.keep_section(html, keep="gate", drop="picker")
-        # The call server ships with the chat: one flag hides both.
-        if chat_enabled:
-            html = pages.keep_section(html, keep="assistants")
-        else:
-            html = pages.drop_section(html, "assistants")
+        html = _sections(html, chat_enabled, call_enabled)
         # Body depends on the cookie; never cache the picker for an unacknowledged visitor.
         return HTMLResponse(html, headers={"Cache-Control": "no-store", "Vary": "Cookie"})
 
     @router.post("/aviso")
     async def acknowledge(request: Request) -> RedirectResponse:
         form = parse_qs((await request.body()).decode("utf-8", "replace"))
-        target = pages.safe_next((form.get("next") or [None])[0]) or "/#demos"
+        target = pages.safe_next((form.get("next") or [None])[0]) or "/app#demos"
         response = RedirectResponse(target, status_code=303)
         pages.remember_acknowledgement(request, response)
         return response
 
     if chat_enabled:
 
-        @router.get("/app/chat", response_class=HTMLResponse)
-        def chat_page(request: Request) -> Response:
+        @router.get("/app/chat/widget", response_class=HTMLResponse)
+        def widget_page(request: Request) -> Response:
             if redirect := pages.gate(request):
                 return redirect
-            html = pages.render("demo.html")
+            html = pages.render("widget.html")
             if settings.chat_seed_demo:
                 # Anonymous sessions have empty mailboxes; serve the seeded customer's token.
                 html = html.replace(
@@ -94,7 +104,7 @@ def create_landing_router(chat_enabled: bool) -> APIRouter:
                     f'data-api="" data-token="{issue_token(SEED_DEMO_CUSTOMER)}"',
                     1,
                 )
-            return HTMLResponse(html)
+            return HTMLResponse(_sections(html, chat_enabled, call_enabled))
 
     @router.get("/app/fila", response_class=HTMLResponse)
     def queue_page(request: Request) -> Response:
@@ -114,7 +124,7 @@ def create_landing_router(chat_enabled: bool) -> APIRouter:
             return redirect
         return HTMLResponse(pages.render("modelo.html", **MODEL_PAGES["default"]))
 
-    if chat_enabled:
+    if chat_enabled and call_enabled:
 
         @router.get("/app/call")
         def call_page() -> RedirectResponse:

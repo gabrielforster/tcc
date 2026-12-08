@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Conversa · Cobrança assistida</title>
+<style>
+{{site_css}}
+
+body {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+.bar {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--rule);
+}
+.bar a {
+  font-size: 0.92rem;
+  text-decoration: none;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+}
+.bar strong {
+  font-family: var(--serif);
+  font-size: 1.05rem;
+}
+.link-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  min-height: 36px;
+  font: inherit;
+  font-size: 0.92rem;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.chat {
+  flex: 1;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 16px 16px 8px;
+}
+.persona {
+  font-size: 0.9rem;
+  margin-bottom: 16px;
+}
+.persona p {
+  margin: 0;
+}
+.persona .facts {
+  margin-top: 2px;
+}
+.persona .extra {
+  margin-top: 6px;
+  color: var(--ink-soft);
+}
+
+.thread {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.msg {
+  max-width: 88%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.msg.agent {
+  align-self: flex-start;
+}
+.msg.customer {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+.who {
+  font-size: 0.75rem;
+  color: var(--ink-soft);
+}
+.bubble {
+  padding: 10px 14px;
+  border-radius: 14px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.agent .bubble {
+  background: var(--paper-raised);
+  border: 1px solid var(--rule);
+  border-top-left-radius: 4px;
+}
+.customer .bubble {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-top-right-radius: 4px;
+}
+.typing .bubble {
+  color: var(--ink-soft);
+}
+.typing .bubble::after {
+  content: "…";
+  animation: blink 1s steps(2) infinite;
+}
+@keyframes blink {
+  50% {
+    opacity: 0.2;
+  }
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+}
+.refs {
+  width: 100%;
+  font-size: 0.85rem;
+}
+.refs summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+}
+.refs ol {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.refs li {
+  border-left: 3px solid var(--accent);
+  background: var(--paper-raised);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  padding: 8px 12px;
+}
+.refs .doc {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 600;
+}
+.refs .score {
+  font-weight: 400;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.refs blockquote {
+  margin: 4px 0 0;
+  white-space: pre-line;
+  color: var(--ink-soft);
+}
+
+.system {
+  align-self: center;
+  max-width: 100%;
+  font-size: 0.85rem;
+  text-align: center;
+  color: var(--ink-soft);
+  padding: 4px 8px;
+}
+.system.warn {
+  color: var(--danger);
+}
+.system .button {
+  margin-top: 8px;
+}
+
+.composer {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  background: var(--paper);
+  border-top: 1px solid var(--rule);
+  padding: 8px 0 calc(10px + env(safe-area-inset-bottom));
+}
+.composer > * {
+  max-width: 720px;
+  margin-left: auto;
+  margin-right: auto;
+}
+.chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 16px 8px;
+  scrollbar-width: none;
+}
+.chips::-webkit-scrollbar {
+  display: none;
+}
+.chip {
+  flex: none;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 99px;
+  background: var(--paper-raised);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.88rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.chip:hover:not([disabled]) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.chip[disabled] {
+  opacity: 0.5;
+  cursor: default;
+}
+.compose {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 0 16px;
+}
+.compose textarea {
+  flex: 1;
+  min-height: 44px;
+  max-height: 140px;
+  resize: none;
+  padding: 10px 14px;
+  border: 1px solid var(--rule);
+  border-radius: 22px;
+  background: var(--paper-raised);
+  color: var(--ink);
+  font: inherit;
+  /* 16px stops iOS from zooming into the field. */
+  font-size: 16px;
+  line-height: 1.4;
+}
+.compose textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.compose .button {
+  min-width: 44px;
+  border-radius: 22px;
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#mensagem">Pular para a mensagem</a>
+{{banner}}
+<header class="bar">
+  <a href="/app/chat">← Clientes</a>
+  <strong>Atendimento</strong>
+  <button type="button" class="link-button" id="recomecar">Recomeçar</button>
+</header>
+
+<main class="chat" id="chat" data-token="{{token}}">
+  {{persona}}
+  <ol class="thread" id="thread" aria-live="polite" aria-label="Conversa"></ol>
+</main>
+
+<footer class="composer">
+  <div class="chips" id="chips" aria-label="Mensagens prontas">{{prompts}}</div>
+  <form class="compose" id="form">
+    <label class="visually-hidden" for="mensagem">Mensagem</label>
+    <textarea id="mensagem" rows="1" maxlength="4000" placeholder="Escreva como o cliente…" autocomplete="off" disabled></textarea>
+    <button class="button primary" type="submit" id="enviar" disabled aria-label="Enviar">Enviar</button>
+  </form>
+</footer>
+
+<script>
+"use strict";
+
+const root = document.getElementById("chat");
+const thread = document.getElementById("thread");
+const form = document.getElementById("form");
+const input = document.getElementById("mensagem");
+const sendButton = document.getElementById("enviar");
+const chips = [...document.querySelectorAll("[data-prompt]")];
+const token = root.dataset.token || null;
+
+const INTENTS = {
+  debt_inquiry: "dúvida sobre a dívida",
+  second_copy: "segunda via",
+  negotiation: "negociação",
+  dispute: "contestação",
+  payment_claim: "pagamento informado",
+  opt_out: "pedido de não contato",
+  small_talk: "conversa",
+  unknown: "sem classificação",
+};
+const RESPONDERS = {
+  template: "montada dos trechos",
+  llm: "escrita pelo modelo de linguagem",
+  agent: "escrita pelo modelo de linguagem",
+};
+const DOCUMENTS = {
+  "faq.md": "Perguntas frequentes",
+  "politica-de-cobranca.md": "Política de cobrança",
+  "tabela-de-parcelamento.csv": "Tabela de parcelamento",
+};
+
+let sessionId = null;
+let busy = false;
+let ended = false;
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children.filter((child) => child !== null && child !== undefined));
+  return node;
+}
+
+function toBottom() {
+  window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+}
+
+function setBusy(value) {
+  busy = value;
+  const off = value || ended || !sessionId;
+  input.disabled = ended || !sessionId;
+  sendButton.disabled = off;
+  for (const chip of chips) chip.disabled = off;
+}
+
+function system(text, { warn = false, action = null } = {}) {
+  const item = el("li", { className: "system" + (warn ? " warn" : "") }, el("div", { textContent: text }));
+  if (action) item.append(action);
+  thread.append(item);
+  toBottom();
+  return item;
+}
+
+function restartButton(label = "Nova conversa") {
+  return el("button", { type: "button", className: "button secondary", textContent: label, onclick: restart });
+}
+
+function documentTitle(source) {
+  const title = DOCUMENTS[source.document] || source.document;
+  const row = /:(\d+)#/.exec(source.passage);
+  return row ? `${title}, linha ${row[1]}` : title;
+}
+
+function plain(text) {
+  // The knowledge base is Markdown; show the words, not the markup. A heading flattened into
+  // a line by the passage-quoting answer starts a new paragraph.
+  return text
+    .replace(/\s*#{1,6}\s+/g, "\n\n")
+    .replace(/\*\*(.+?)\*\*/g, "$1")
+    .trim();
+}
+
+function sourcesPanel(sources) {
+  const list = el("ol");
+  for (const source of sources) {
+    list.append(
+      el(
+        "li",
+        {},
+        el(
+          "div",
+          { className: "doc" },
+          el("span", { textContent: documentTitle(source) }),
+          el("span", { className: "score", textContent: "similaridade " + source.score.toFixed(2).replace(".", ",") }),
+        ),
+        el("blockquote", { textContent: plain(source.text) }),
+      ),
+    );
+  }
+  const word = sources.length === 1 ? "fonte" : "fontes";
+  return el("details", { className: "refs" }, el("summary", { textContent: `Ver ${sources.length} ${word}` }), list);
+}
+
+function message(role, text, { label = null, reply = null } = {}) {
+  const item = el("li", { className: "msg " + role });
+  if (label) item.append(el("span", { className: "who", textContent: label }));
+  item.append(el("div", { className: "bubble", textContent: text }));
+  if (reply) {
+    const meta = [];
+    if (reply.intent) meta.push(INTENTS[reply.intent] || reply.intent);
+    if (reply.responder) meta.push(RESPONDERS[reply.responder] || reply.responder);
+    if (reply.latency_ms) meta.push(Math.round(reply.latency_ms) + " ms");
+    if (meta.length) item.append(el("div", { className: "meta" }, ...meta.map((m) => el("span", { textContent: m }))));
+    if (reply.sources && reply.sources.length) item.append(sourcesPanel(reply.sources));
+  }
+  thread.append(item);
+  toBottom();
+  return item;
+}
+
+async function api(path, options = {}) {
+  const response = await fetch(path, {
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    ...options,
+  });
+  const body = response.status === 204 ? null : await response.json().catch(() => null);
+  if (!response.ok) {
+    const error = new Error((body && body.detail) || response.statusText);
+    error.status = response.status;
+    throw error;
+  }
+  return body;
+}
+
+async function start() {
+  thread.replaceChildren();
+  ended = false;
+  sessionId = null;
+  setBusy(true);
+  const loading = system("Abrindo a conversa…");
+  try {
+    const session = await api("/chat/sessions", { method: "POST", body: JSON.stringify({ token }) });
+    sessionId = session.session_id;
+    const transcript = await api("/chat/sessions/" + encodeURIComponent(sessionId));
+    loading.remove();
+    transcript.turns.forEach((turn, index) => {
+      if (turn.role !== "agent") return;
+      message("agent", turn.text, { label: index === 0 ? "Atendimento automático" : "Contato proativo do agente" });
+    });
+    setBusy(false);
+    if (window.matchMedia("(min-width: 720px)").matches) input.focus();
+  } catch (error) {
+    loading.remove();
+    system("Não foi possível abrir a conversa agora. " + error.message, { warn: true, action: restartButton("Tentar de novo") });
+    setBusy(false);
+  }
+}
+
+function end(text) {
+  ended = true;
+  setBusy(false);
+  system(text, { action: restartButton() });
+}
+
+async function send(text) {
+  text = text.trim();
+  if (!text || busy || ended || !sessionId) return;
+  message("customer", text);
+  input.value = "";
+  grow();
+  setBusy(true);
+  const typing = message("agent typing", "Escrevendo");
+  try {
+    const reply = await api(`/chat/sessions/${encodeURIComponent(sessionId)}/messages`, {
+      method: "POST",
+      body: JSON.stringify({ text }),
+    });
+    typing.remove();
+    const shown = reply.sources && reply.sources.length ? reply.text.replace(/\n*\s*fontes?\s*:.*$/gim, "").trim() : reply.text;
+    message("agent", plain(shown), { reply });
+    setBusy(false);
+    if (reply.opted_out) system("Pedido de não contato registrado: o agente proativo não escreve mais para este cliente.");
+    if (reply.escalated) end("A conversa foi encaminhada para uma pessoa da equipe e está encerrada aqui.");
+  } catch (error) {
+    typing.remove();
+    setBusy(false);
+    if (error.status === 409) end("Esta conversa já foi encerrada.");
+    else if (error.status === 404) end("A conversa expirou.");
+    else if (error.status === 429) system("Muitas mensagens em pouco tempo. Espere alguns segundos e tente de novo.", { warn: true });
+    else system("A mensagem não foi enviada. " + error.message, { warn: true });
+  }
+}
+
+function restart() {
+  if (sessionId) {
+    fetch("/chat/sessions/" + encodeURIComponent(sessionId), { method: "DELETE", keepalive: true }).catch(() => {});
+  }
+  // A reload asks the server again, so a customer's proactive contact is written again too.
+  if (token) location.reload();
+  else start();
+}
+
+function grow() {
+  input.style.height = "auto";
+  input.style.height = Math.min(input.scrollHeight + 2, 140) + "px";
+}
+
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  send(input.value);
+});
+input.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    send(input.value);
+  }
+});
+input.addEventListener("input", grow);
+for (const chip of chips) chip.addEventListener("click", () => send(chip.textContent));
+document.getElementById("recomecar").addEventListener("click", restart);
+
+start();
+</script>
+</body>
+</html>
