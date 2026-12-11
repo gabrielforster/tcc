@@ -1,5 +1,9 @@
 # Deployment pipeline
 
+> **Shut down (2026-12).** The TCC is over: the deploy jobs (`plan`, `apply`, `image`,
+> `deploy`, `smoke`) were removed from CI and the AWS stack was destroyed. This page describes
+> the pipeline as it ran.
+
 How a change gets from a pull request to production, what stops it on the way, what has to
 be set up on GitHub for it to run, and how to roll back. Everything is one workflow,
 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) (**CI/CD**), so the order of the

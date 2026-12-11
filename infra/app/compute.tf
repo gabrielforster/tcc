@@ -72,10 +72,6 @@ resource "aws_ebs_volume" "data" {
   tags = {
     Name = "tcc-prod-data"
   }
-
-  lifecycle {
-    prevent_destroy = true
-  }
 }
 
 resource "aws_volume_attachment" "data" {

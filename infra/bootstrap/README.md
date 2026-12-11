@@ -8,7 +8,7 @@ CI applies.
 
 | Resource | Why |
 |---|---|
-| S3 bucket `tcc-tfstate-gabrielforster` | State for both roots (`bootstrap/terraform.tfstate`, `app/terraform.tfstate`). Versioned, SSE-S3, public access blocked, TLS-only policy; locking is the backend's native `.tflock` object (`use_lockfile`), so no DynamoDB table. `prevent_destroy`. |
+| S3 bucket `tcc-tfstate-gabrielforster` | State for both roots (`bootstrap/terraform.tfstate`, `app/terraform.tfstate`). Versioned, SSE-S3, public access blocked, TLS-only policy; locking is the backend's native `.tflock` object (`use_lockfile`), so no DynamoDB table. |
 | IAM OIDC provider `token.actions.githubusercontent.com` | GitHub jobs exchange their OIDC token for short-lived credentials. No AWS keys in GitHub. |
 | Role `tcc-ci-plan` | Trusts `repo:gabrielforster/tcc:pull_request`. Read-only refresh of what `infra/app` manages, plus read of the app state (and its lock object). |
 | Role `tcc-ci-apply` | Trusts `repo:gabrielforster/tcc:environment:production`. Creates/changes/destroys only `infra/app` resources: EC2 gated by the `Project=tcc` tag, IAM by the `tcc-app-` prefix **and** a permissions boundary, S3/SSM/Budgets by name prefix. |

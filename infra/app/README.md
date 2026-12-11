@@ -9,7 +9,7 @@ applies from `master` in the `production` environment); `infra/bootstrap` must b
 |---|---|
 | Network | Dedicated VPC `10.20.0.0/16`, one public subnet in `us-east-1a`, IGW. No NAT gateway, no load balancer — one box does not need them and they would add ~US$48/month. |
 | Instance | `t3.small` on-demand (2 GiB plus a 2 GiB swap file), Ubuntu 24.04 (Canonical AMI), IMDSv2 required (hop limit 2 so containers can use the instance role), encrypted 30 GB gp3 root. No SSH key, no port 22: access is SSM Session Manager / Run Command. It runs Caddy, the API (landing, model pages and chat), Postgres and the Grafana stack; the voice call is not deployed. |
-| Data volume | gp3 20 GB, encrypted, `prevent_destroy`, mounted at `/srv/tcc/data` by user data (formatted only when blank, fstab by UUID). Replacing the instance reattaches it, so Postgres, Grafana and Caddy data survive. |
+| Data volume | gp3 20 GB, encrypted, mounted at `/srv/tcc/data` by user data (formatted only when blank, fstab by UUID). Replacing the instance reattaches it, so Postgres, Grafana and Caddy data survive. |
 | Elastic IP | Stable target for DNS across instance replacements. |
 | Security group | 80/tcp, 443/tcp, 443/udp (HTTP/3). No 22. |
 | App bucket `tcc-app-<account id>` | Private, SSE-S3, versioned (old versions expire after 30 days), TLS-only. Objects tagged `kind=call-audio` expire after `call_audio_retention_days` (180). |
@@ -77,4 +77,4 @@ The budget alarm at US$80 is there for either.
   its own.
 - **Grow the data volume**: raise `data_volume_size_gb`, apply, then on the box
   `sudo resize2fs /dev/disk/by-label/tcc-data`.
-- **Destroy**: the data volume has `prevent_destroy`; removing that guard is a conscious edit.
+- **Destroy**: CI no longer applies this root; destroy it by hand (`terraform destroy`).
