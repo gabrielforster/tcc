@@ -1,27 +1,14 @@
-# Stages, environments and rollback: docs/deployment.md.
-name: CI/CD
+# Checks only: the production stack was shut down after the TCC (docs/deployment.md).
+name: CI
 
 on:
   push:
     branches: [master]
   pull_request:
   workflow_dispatch:
-    inputs:
-      image_tag:
-        description: >-
-          Deploy this existing image instead of building one: the full 40-character commit
-          SHA of an earlier master build (rollback). Empty builds and deploys the branch tip.
-        type: string
-        default: ""
-      skip_apply:
-        description: Skip terraform apply (deploy the application only).
-        type: boolean
-        default: false
 
 concurrency:
-  # Separate group so a rollback is neither queued behind nor cancelled by a push.
-  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && 'dispatch' || github.ref }}
-  # Never cancel on master: it could stop an apply or deploy halfway.
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -34,7 +21,6 @@ jobs:
     timeout-minutes: 5
     outputs:
       infra: ${{ steps.diff.outputs.infra }}
-      app: ${{ steps.diff.outputs.app }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -62,16 +48,13 @@ jobs:
               ;;
             *) files="infra/app/" ;;
           esac
-          infra=false; app=false
+          infra=false
           if grep -qE '^(infra/|\.github/workflows/ci\.yml$)' <<<"$files"; then infra=true; fi
-          if grep -q '^infra/app/' <<<"$files"; then app=true; infra=true; fi
-          echo "infra=$infra app=$app"
-          { echo "infra=$infra"; echo "app=$app"; } >>"$GITHUB_OUTPUT"
+          echo "infra=$infra"
+          echo "infra=$infra" >>"$GITHUB_OUTPUT"
 
   analysis:
     name: analysis (${{ matrix.check }})
-    # Skipped on rollback: that image already passed these checks.
-    if: inputs.image_tag == ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -116,7 +99,6 @@ jobs:
           category: ${{ matrix.check }}
 
   check:
-    if: inputs.image_tag == ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -307,317 +289,3 @@ jobs:
             tflint --chdir "$root" --config "$PWD/infra/.tflint.hcl"
             echo "::endgroup::"
           done
-
-  plan:
-    # No `environment:`: it changes the OIDC subject, which tcc-ci-plan does not trust.
-    # Fork PRs get no OIDC token.
-    name: terraform plan
-    needs: [changes, terraform]
-    if: >-
-      github.event_name == 'pull_request'
-      && needs.changes.outputs.app == 'true'
-      && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      id-token: write
-      pull-requests: write
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-
-      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
-        with:
-          terraform_version: 1.17.1
-          terraform_wrapper: false
-
-      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
-        with:
-          role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
-          role-session-name: tcc-plan-${{ github.run_id }}
-          aws-region: us-east-1
-
-      - name: Plan
-        id: plan
-        working-directory: infra/app
-        env:
-          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
-          BUDGET_EMAIL: ${{ vars.BUDGET_EMAIL }}
-        run: |
-          : "${TF_STATE_BUCKET:?repository variable TF_STATE_BUCKET is not set}"
-          # An empty TF_VAR is an address, not "none".
-          if [ -n "$BUDGET_EMAIL" ]; then export TF_VAR_budget_email="$BUDGET_EMAIL"; fi
-          terraform init -input=false -no-color -backend-config="bucket=$TF_STATE_BUCKET"
-          # 0 no changes, 2 changes, 1 error; the last step fails the job.
-          set +e
-          terraform plan -input=false -no-color -lock-timeout=5m -detailed-exitcode \
-            -out=tfplan >plan.log 2>&1
-          code=$?
-          set -e
-          cat plan.log
-          if [ "$code" -ne 1 ]; then terraform show -no-color tfplan >plan.log; fi
-          echo "exitcode=$code" >>"$GITHUB_OUTPUT"
-
-      - name: Comment the plan
-        if: always() && steps.plan.outputs.exitcode != ''
-        working-directory: infra/app
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-          SHA: ${{ github.event.pull_request.head.sha }}
-          CODE: ${{ steps.plan.outputs.exitcode }}
-        run: |
-          # Marker lets later runs edit this comment instead of adding one.
-          marker='<!-- terraform-plan:infra/app -->'
-          case "$CODE" in
-            0) result='No changes.' ;;
-            2) result='Changes below; they are applied when this is merged.' ;;
-            *) result='**The plan failed.**' ;;
-          esac
-          {
-            echo "$marker"
-            echo "### Terraform plan: \`infra/app\`"
-            echo
-            echo "$result Commit ${SHA:0:12}."
-            echo
-            echo '<details><summary>Plan output</summary>'
-            echo
-            echo '```text'
-            # Comments cap at 65,536 characters.
-            head -c 60000 plan.log
-            echo
-            echo '```'
-            echo '</details>'
-          } >comment.md
-          id="$(gh api --paginate "repos/$REPO/issues/$PR/comments" \
-            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" |
-            head -n 1)"
-          if [ -n "$id" ]; then
-            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@comment.md >/dev/null
-          else
-            gh api "repos/$REPO/issues/$PR/comments" -F body=@comment.md >/dev/null
-          fi
-
-      - name: Fail on a failed plan
-        if: steps.plan.outputs.exitcode == '1'
-        run: exit 1
-
-  apply:
-    # `failure()` covers every ancestor; a job skipped on purpose counts as neither.
-    name: terraform apply
-    needs: [changes, analysis, check]
-    if: >-
-      !cancelled() && !failure()
-      && github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
-      && needs.changes.outputs.app == 'true' && !inputs.skip_apply
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    environment: production
-    concurrency:
-      group: terraform-production
-      cancel-in-progress: false
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-
-      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
-        with:
-          terraform_version: 1.17.1
-          terraform_wrapper: false
-
-      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
-        with:
-          role-to-assume: ${{ vars.AWS_APPLY_ROLE_ARN }}
-          role-session-name: tcc-apply-${{ github.run_id }}
-          aws-region: us-east-1
-
-      - name: Plan
-        working-directory: infra/app
-        env:
-          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
-          BUDGET_EMAIL: ${{ vars.BUDGET_EMAIL }}
-        run: |
-          : "${TF_STATE_BUCKET:?repository variable TF_STATE_BUCKET is not set}"
-          if [ -n "$BUDGET_EMAIL" ]; then export TF_VAR_budget_email="$BUDGET_EMAIL"; fi
-          terraform init -input=false -no-color -backend-config="bucket=$TF_STATE_BUCKET"
-          terraform plan -input=false -no-color -lock-timeout=5m -out=tfplan
-          {
-            echo "### Terraform plan: \`infra/app\`"
-            echo '```text'
-            terraform show -no-color tfplan | head -c 60000
-            echo '```'
-          } >>"$GITHUB_STEP_SUMMARY"
-
-      - name: Apply
-        working-directory: infra/app
-        run: terraform apply -input=false -no-color -lock-timeout=5m tfplan
-
-  image:
-    # Scanned before push, so a vulnerable image never reaches GHCR.
-    name: image (build, scan, push)
-    needs: [analysis, check, apply]
-    if: >-
-      !cancelled() && !failure()
-      && github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
-      && inputs.image_tag == ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    permissions:
-      contents: read
-      packages: write
-      security-events: write
-    env:
-      IMAGE: ghcr.io/gabrielforster/tcc
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-
-      - name: Free disk space
-        # The image is several GB and exists several times during this job.
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          df -h /
-
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - name: Build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          platforms: linux/amd64
-          build-args: APP_VERSION=${{ github.sha }}
-          tags: ${{ env.IMAGE }}:${{ github.sha }}
-          # The source label lets this run's token push to the GHCR package.
-          labels: |
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
-          # Scan before push; no provenance, so the pushed image is the scanned one.
-          load: true
-          push: false
-          provenance: false
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-          # A cached apt layer keeps the Debian packages of the day it was built, and the
-          # scan fails on every security fix since. The runtime stage is cheap to redo.
-          no-cache-filters: runtime
-
-      - name: Scan the image
-        env:
-          TRIVY_IMAGE_REF: ${{ env.IMAGE }}:${{ github.sha }}
-        run: scripts/analyze.sh trivy-image
-
-      - name: Upload to code scanning
-        if: always() && hashFiles('analysis/trivy-image.sarif') != ''
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
-        with:
-          sarif_file: analysis/trivy-image.sarif
-          category: trivy-image
-
-      - name: Push
-        env:
-          GHCR_TOKEN: ${{ github.token }}
-          SHA: ${{ github.sha }}
-        run: |
-          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          trap 'docker logout ghcr.io' EXIT
-          docker tag "$IMAGE:$SHA" "$IMAGE:latest"
-          docker push --quiet "$IMAGE:$SHA"
-          docker push --quiet "$IMAGE:latest"
-
-  deploy:
-    name: deploy
-    needs: [apply, image]
-    if: >-
-      !cancelled() && !failure()
-      && github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 50
-    environment:
-      name: production
-      url: https://${{ vars.APP_DOMAIN || 'tcc.gabrielfr.com' }}
-    # Never cancel: a deploy stopped between migrate and up leaves the host halfway.
-    concurrency:
-      group: deploy-production
-      cancel-in-progress: false
-    permissions:
-      contents: read
-      id-token: write
-    outputs:
-      tag: ${{ steps.tag.outputs.tag }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-
-      - name: Resolve the tag
-        id: tag
-        env:
-          INPUT_TAG: ${{ inputs.image_tag }}
-          SHA: ${{ github.sha }}
-        run: |
-          tag="${INPUT_TAG:-$SHA}"
-          # Full SHA: it also names the deploy/ bundle and the version /health reports.
-          if ! [[ "$tag" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::image_tag must be a full 40-character commit SHA, got '$tag'"
-            exit 1
-          fi
-          echo "tag=$tag" >>"$GITHUB_OUTPUT"
-
-      - name: Check the image is publicly pullable
-        # Anonymous, like the host. New GHCR packages are private.
-        env:
-          REF: ghcr.io/gabrielforster/tcc:${{ steps.tag.outputs.tag }}
-        run: |
-          if ! docker manifest inspect "$REF" >/dev/null; then
-            echo "::error::$REF is not pullable anonymously: no such tag, or the GHCR package is not public"
-            exit 1
-          fi
-
-      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
-        with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
-          role-session-name: tcc-deploy-${{ github.run_id }}
-          aws-region: us-east-1
-
-      - name: Deploy over SSM
-        env:
-          TAG: ${{ steps.tag.outputs.tag }}
-        run: scripts/ssm_deploy.sh "$TAG"
-
-  smoke:
-    # Retries: a first deploy may still be getting its certificate.
-    name: smoke
-    needs: deploy
-    if: ${{ !cancelled() && needs.deploy.result == 'success' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions: {}
-    steps:
-      - name: GET /health
-        env:
-          URL: https://${{ vars.APP_DOMAIN || 'tcc.gabrielfr.com' }}/health
-          TAG: ${{ needs.deploy.outputs.tag }}
-        run: |
-          for attempt in $(seq 1 30); do
-            if body="$(curl -fsS --max-time 10 "$URL")"; then
-              version="$(jq -r '.version' <<<"$body")"
-              if [ "$version" = "$TAG" ]; then
-                echo "$URL reports $version"
-                exit 0
-              fi
-              echo "attempt $attempt: $URL reports $version, expected $TAG"
-            else
-              echo "attempt $attempt: no answer from $URL"
-            fi
-            sleep 10
-          done
-          echo "::error::$URL never reported version $TAG"
-          exit 1
